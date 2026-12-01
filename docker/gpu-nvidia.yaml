@@ -1,0 +1,20 @@
+# NVIDIA GPU for Gazebo rendering (cameras, gpu_lidar) and CUDA. Enabled with KARR_GPU=nvidia (dev.sh / dev.ps1).
+# Linux hosts only (x11 GUI): needs the NVIDIA driver + nvidia-container-toolkit on the host. Not yet tested on a
+# student laptop: check with ./dev.sh glxtest (should print the NVIDIA card, not llvmpipe).
+# Windows/WSLg renders through Mesa d3d12 instead (different setup, not done yet). macOS has no GPU passthrough into
+# Linux containers.
+services:
+  ros:
+    environment:
+      - LIBGL_ALWAYS_SOFTWARE=0
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=all
+      - __GLX_VENDOR_LIBRARY_NAME=nvidia
+      - __NV_PRIME_RENDER_OFFLOAD=1          # laptops with hybrid graphics: render on the NVIDIA GPU
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

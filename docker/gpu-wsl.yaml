@@ -1,0 +1,16 @@
+# GPU rendering for Docker inside WSL2 (Windows): Gazebo/rviz OpenGL goes through Mesa's d3d12 driver to the Windows
+# GPU driver via /dev/dxg (WSL has no native NVIDIA OpenGL). Enabled with KARR_GPU=wsl (dev.sh).
+# Needs an X display: use it with KARR_GUI=vnc (headless EGL only finds the software device in WSL, so Gazebo would
+# fall back to llvmpipe). Check: KARR_GUI=vnc KARR_GPU=wsl ./dev.sh glxtest should print "D3D12 (NVIDIA ...)".
+# Measured on the lab RTX 5090: igvc site, 3 cameras at 10 Hz, real-time factor 1.0, ~16 % GPU.
+services:
+  ros:
+    devices:
+      - /dev/dxg
+    volumes:
+      - /usr/lib/wsl:/usr/lib/wsl:ro
+    environment:
+      - LIBGL_ALWAYS_SOFTWARE=0
+      - LD_LIBRARY_PATH=/usr/lib/wsl/lib
+      - GALLIUM_DRIVER=d3d12
+      - MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA

@@ -75,6 +75,13 @@
           <clip><near>0.05</near><far>100</far></clip>
           <noise><type>gaussian</type><mean>0</mean><stddev>0.005</stddev></noise>
         </camera>
+        <!-- Lens flare from the sun (the world's first directional light) when it is in view and not hidden behind
+             trees or the ground: low sun in golden hour washes out lane lines like on the real camera. -->
+        <plugin filename="gz-sim-lens-flare-system" name="gz::sim::systems::LensFlare">
+          <scale>1.0</scale>
+          <color>1.0 0.95 0.85</color>
+          <occlusion_steps>10</occlusion_steps>
+        </plugin>
       </sensor>
     </gazebo>
   </xacro:macro>

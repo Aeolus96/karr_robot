@@ -17,6 +17,20 @@
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>rviz2</exec_depend>
   <exec_depend>xacro</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <!-- tools/build_site.py runs at build time; course_manager.py at run time -->
+  <build_depend>python3-numpy</build_depend>
+  <build_depend>python3-scipy</build_depend>
+  <build_depend>python3-pil</build_depend>
+  <build_depend>python3-yaml</build_depend>
+  <build_depend>python3-shapely</build_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>python3-shapely</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

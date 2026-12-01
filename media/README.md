@@ -38,9 +38,7 @@ blender    -P media/render_karr.py -- mission --no-render                       
 
 The full mission render runs on the lab GPU PC (skill `lab-5090-render`): push `media/`, `karr_control/karr_control`
 and `karr_description/{urdf,meshes}`, run the command above with `KARR_DEVICE=CUDA`, fetch `media/frames/mission`.
-Known issue: WSL on the lab PC shuts down ~30 s after the last SSH call unless the `WSLHold` task is running, and it
-does not always restart for back-to-back jobs. Start the job, then `Start-ScheduledTask WSLHold`; it holds WSL until the
-job's tmux session ends. 1280×720 at 24 samples takes ~35 min for the mission on the RTX 5090. `media/frames/` is
+WSL on the lab PC is always on (starts at boot), so jobs survive SSH disconnects and run back to back. 1280×720 at 24 samples takes ~35 min for the mission on the RTX 5090. `media/frames/` is
 git-ignored.
 
 **GIF vs video.** GitHub renders repo GIFs inline and autoplays them (unless the viewer turned off animated-image

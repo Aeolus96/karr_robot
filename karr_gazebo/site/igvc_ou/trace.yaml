@@ -1,0 +1,94 @@
+# Hand-traced site layout for tools/build_site.py: pavement, roads, raised islands, sidewalks, road paint, west poles.
+# Local ENU metres from the site datum ([[e, n], ...]). Measured from a georeferenced Google Earth view (4 control
+# points, <1 m) and checked against NAIP 2022; ~0.5-1 m. Everything that is not pavement or sidewalk is grass.
+#
+# How it is assembled (build_site.py site_geometry):
+#   pavement = lot + pavement + roads + ring roads, corners rounded by `fillet`
+#            - islands - ring islands                     (islands are raised grass/concrete, cut out after rounding)
+#   sidewalks = walks + ring aprons/walks - pavement      (raised by terrain.curb_height, vertical curb faces)
+#   material: roads = asphalt (darker), everything else on pavement = lot concrete
+# Shapes: `poly` = polygon, or `line` + `width` = strip with round ends.
+
+fillet: 3.0          # m, curb corner radius applied to the pavement outline
+
+lot:                 # the competition lot (rotated ~1.6 deg from north like the stall rows); course at the east end
+  poly: [[-232.3, 18.9], [-170.5, 20.9], [-170.5, 15], [-156, 15], [-148, 13.8], [-140, 14.2], [-132, 15.9],
+         [-122.5, 16.1], [-122.5, 22.6], [-29.2, 25.3], [-20, 26.4], [47.8, 31.5], [47.8, 26.4], [71, 26.4],
+         [71, -38], [66, -34.5], [60, -31.7], [48, -29.66], [-22, -31.61], [-22, -39.61], [-82, -41.29],
+         [-82, -34.29], [-186, -37.19], [-186, -42.59], [-229.6, -43.81]]
+
+pavement:            # other concrete pavement at road level (same material as the lot)
+  - {name: north_drive, poly: [[-29.2, 24.0], [-20, 25.2], [-20, 49.5], [-29.2, 48.5]]}
+  - {name: nw_lot, poly: [[-235.7, 49.6], [-188, 52.6], [-188, 62], [-235.7, 62]]}
+  - {name: west_approach, poly: [[-182, 32.2], [-163, 31.0], [-163, 50], [-182, 46.0]]}       # into the roundabout
+  - {name: east_approach, poly: [[-130, 30.5], [-112, 35.6], [-112, 51.6], [-130, 53.5]]}
+  - {name: substation_drive, poly: [[-14.5, -30], [-5.5, -30], [-5.5, -62], [-14.5, -62]]}
+  - {name: substation_yard, poly: [[-5.5, -51.0], [30, -51.0], [30, -55.5], [-5.5, -55.5]]}
+
+roads:               # asphalt
+  - name: west_road
+    poly: [[-250, 28.2], [-228, 28.4], [-212, 30.1], [-196, 31.3], [-180, 32.4], [-180, 45.5], [-196, 44.3],
+           [-212, 43.0], [-228, 41.7], [-250, 41.0]]
+  - name: north_road
+    poly: [[-112, 35.6], [-100, 37.8], [-84, 39.2], [-68, 41.0], [-52, 42.9], [-44, 44.1], [-36, 45.6], [-20, 47.6],
+           [-4, 50.3], [8, 51.0], [20, 51.0], [26, 53.0], [30, 56.0], [30, 62], [-92, 62], [-92, 55.3], [-100, 51.7],
+           [-112, 51.6]]
+  - name: east_road
+    poly: [[69.8, -64], [80.8, -64], [80.8, 64], [69.8, 64]]
+  - name: east_side_road_south      # to the east lots
+    poly: [[80, -31.0], [98, -31.0], [98, -21.5], [80, -21.5]]
+  - name: east_side_road_north
+    poly: [[80, 16.8], [88, 19.5], [98, 19.5], [98, 29.0], [88, 29.0], [80, 30.5]]
+
+rings:               # roundabout: grass island, raised concrete truck apron, ring road (light concrete), outer curb walk
+  - {name: roundabout_west, center: [-146.5, 41.8], island_r: 12.6, apron_r: 16.4, road_r: 20.6, walk_r: 21.8}
+
+islands:             # raised areas inside the pavement (grass unless material: concrete)
+  - {name: lot_east_island, line: [[63.4, -15.4], [63.4, 12.6]], width: 12.4}       # oval between lot and east road
+  - {name: east_road_median, line: [[78.0, 30.3], [78.0, 70]], width: 2.6, material: concrete}
+  - {name: west_road_median, line: [[-252, 37.3], [-234, 37.3]], width: 3.4, material: concrete}
+  - {name: north_road_median, line: [[-112, 44.0], [-88, 45.6]], width: 3.2, material: concrete}
+  - name: west_splitter
+    material: concrete
+    poly: [[-195, 38.3], [-182, 35.4], [-170, 34.5], [-168.5, 38.8], [-170, 43.2], [-182, 41.0]]
+  - name: east_splitter              # crosswalk refuge east of the roundabout
+    material: concrete
+    poly: [[-131, 40.6], [-118, 36.8], [-112, 40.0], [-112, 47.4], [-118, 48.4], [-131, 44.4]]
+
+walks:               # sidewalks (raised concrete), centreline + width
+  - name: lot_north_walk
+    width: 2.9
+    line: [[-232.35, 20.35], [-169.05, 22.4], [-169.05, 16.45], [-155.89, 16.45], [-147.93, 15.26], [-140.19, 15.64],
+           [-132.17, 17.35], [-123.95, 17.52], [-123.95, 24.01], [-29.24, 26.75]]
+  - {name: lot_north_walk_east, width: 2.9, line: [[-20.11, 27.85], [47.75, 32.95], [51, 32.95]]}
+  - name: north_road_walk            # NE corner of the lot up to the north road
+    width: 2.6
+    line: [[50.6, 31.0], [50.6, 43.5], [46, 47.0], [36, 48.5], [20, 49.0], [1, 48.6]]
+  - {name: west_road_walk, width: 2.4, line: [[-252, 26.6], [-236, 26.2], [-232.4, 21.0]]}
+  - {name: east_road_walk_south, width: 3.6, line: [[82.6, -66], [82.6, -36], [84.6, -32.8], [88, -31.8], [100, -31.8]]}
+  - {name: east_road_walk_north, width: 3.4, line: [[83.4, 66], [83.4, 32]]}
+
+grass_force: []      # extra grass polygons (applied last)
+pavement_force: []   # extra plain pavement polygons (applied last)
+
+# Lot light poles west of the drone photo: same twin-head poles on the 56 m grid seen in NAIP
+poles_west:
+  - [-69.9, 9.3]
+  - [-69.1, -20.8]
+  - [-125.9, 8.3]
+  - [-125.2, -21.8]
+  - [-181.9, 7.4]
+  - [-181.2, -22.8]
+
+# Faded parking-stall rows west of the drone photo (generated as paint): double rows of 9 ft stalls
+stall_rows:
+  e_centers: [-32.4, -51.1, -69.8, -88.5, -107.2, -125.9, -144.6, -163.3, -182.0, -200.7, -219.4]
+  n_range: [-28.0, 13.5]
+  stall_width: 2.74
+  stall_depth: 5.5
+  tilt_deg: 0.8        # rows lean with the lot (west end is further south, as the pole rows do)
+
+markings:            # road paint (generated): centreline + colour; double = two lines 0.3 m apart
+  - {line: [[-234, 37.3], [-196, 38.0], [-182, 38.4]], color: yellow, width: 0.12, double: true}
+  - {line: [[-88, 45.7], [-60, 50.2], [-40, 53.5]], color: yellow, width: 0.12, double: true}
+  - {line: [[75.3, -64], [75.3, 29]], color: yellow, width: 0.12, double: true}

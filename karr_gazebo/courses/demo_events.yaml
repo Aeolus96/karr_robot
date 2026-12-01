@@ -1,0 +1,25 @@
+# Demo of objects that move during a run (any type can have `motion`):
+#  - a barrel slides from the shoulder into the lane when the robot drives into a circle 12 m before it (robot_at)
+#  - a pedestrian crosses the road when you fire it by hand:  ros2 run karr_gazebo course_tool.py go ped
+#  - a second pedestrian paces back and forth on the left from 5 s after the start (time)
+name: demo_events
+site: igvc_ou
+start: {e: -1.7, n: -20.0, yaw_deg: 93.7}
+objects:
+  - type: barrel
+    name: rolling
+    e: 0.9
+    n: -6.0
+    motion: {path: [[-2.6, 0.0]], speed: 0.8, mode: once, trigger: {robot_at: [-1.7, -14.0, 2.0]}}
+  - type: mannequin
+    name: ped
+    e: 1.5
+    n: 2.0
+    yaw_deg: 180
+    motion: {path: [[-7.5, 0.0]], speed: 1.2, mode: once, trigger: {manual: true}}
+  - type: mannequin
+    name: walker
+    e: -7.5
+    n: -4.0
+    yaw_deg: 90
+    motion: {path: [[0.0, 6.0]], speed: 0.7, mode: back_and_forth, pause: 1.5, trigger: {time: 5}}

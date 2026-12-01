@@ -1,0 +1,36 @@
+# IGVC 2026 Self-Drive full course as set up on 2026-06-01 (drone still "Course Set").
+# Barrels, tires and the pothole were measured from the photo (about 0.1 m relative to the paint).
+# Stop signs sit at stop bars and the pedestrian where a stand was seen; the photo can't show which way they face,
+# so check them against the rules' play-by-play (Appendix C) and move them as needed.
+# Positions: local metres from the site datum (karr_gazebo/site/igvc_ou/site.yaml). Format: courses/README.md.
+name: igvc2026_full
+site: igvc_ou
+start: {e: -1.7, n: -20.0, yaw_deg: 93.7}      # west road, northbound lane
+
+objects:
+  # parking pull-in box (top right): barrels on both sides
+  - {type: barrel, e: 39.99, n: 24.32}
+  - {type: barrel, e: 36.9, n: 24.5}
+  # lane-change barrels and obstacles on the loop
+  - {type: barrel, e: -9.28, n: 5.76}
+  - {type: barrel, e: 20.92, n: 9.89}
+  - {type: barrel, e: 31.8, n: 1.91}
+  - {type: barrel, e: 6.51, n: 0.12}
+  - {type: barrel, e: 34.37, n: -7.06}
+  - {type: barrel, e: 37.2, n: -10.9}
+  - {type: barrel, e: 6.81, n: -17.45}
+  - {type: barrel, e: 20.7, n: -18.36}
+  - {type: barrel, e: 21.02, n: -19.6}
+  - {type: barrel, e: 21.78, n: -25.62}
+  - {type: tire, e: 6.83, n: 11.29}
+  - {type: tire, e: -5.93, n: 3.94}
+  - {type: tire, e: 30.82, n: -22.85}
+  - {type: pothole, e: -2.52, n: -7.86}
+  - {type: stop_sign, name: stop_north, e: 17.0, n: 10.4, yaw_deg: -90}
+  - {type: fake_sign_text, name: fake_center, e: 23.2, n: -3.6, yaw_deg: -90}
+  - type: mannequin
+    name: pedestrian
+    e: 9.04
+    n: -10.88
+    yaw_deg: 0
+    motion: {path: [[2.6, 0.15]], speed: 0.8, pause: 2.0, mode: back_and_forth, trigger: {robot_within: 10.0}}

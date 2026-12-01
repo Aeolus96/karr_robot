@@ -1,0 +1,154 @@
+# Self-Drive course with judge-style placement: same obstacles in the same rule order as the 2026 run
+# (igvc2026_full.yaml), but each barrel, tire, pothole and the pedestrian picks one of several spots along its
+# lane (2026 spot and 3/6 m before/after it). No seed: every start is different; /course/shuffle re-rolls.
+# Add `seed: N` to repeat a layout. Format: courses/README.md.
+name: igvc_selfdrive_random
+site: igvc_ou
+start: {e: -1.7, n: -20.0, yaw_deg: 93.7}
+objects:
+- {type: barrel, e: 39.99, n: 24.32}
+- {type: barrel, e: 36.9, n: 24.5}
+- type: barrel
+  e: -9.28
+  n: 5.76
+  choices:
+  - [-8.89, -0.23]
+  - [-9.09, 2.77]
+  - [-9.28, 5.76]
+  - [-9.47, 8.75]
+  - [-9.67, 11.75]
+- type: barrel
+  e: 20.92
+  n: 9.89
+  choices:
+  - [14.92, 9.89]
+  - [17.92, 9.89]
+  - [20.92, 9.89]
+  - [23.92, 9.89]
+  - [26.92, 9.89]
+- type: barrel
+  e: 31.8
+  n: 1.91
+  choices:
+  - [32.19, -4.08]
+  - [31.99, -1.08]
+  - [31.8, 1.91]
+  - [31.61, 4.9]
+  - [31.41, 7.9]
+- type: barrel
+  e: 6.51
+  n: 0.12
+  choices:
+  - [0.51, 0.12]
+  - [3.51, 0.12]
+  - [6.51, 0.12]
+  - [9.51, 0.12]
+  - [12.51, 0.12]
+- type: barrel
+  e: 34.37
+  n: -7.06
+  choices:
+  - [34.76, -13.05]
+  - [34.56, -10.05]
+  - [34.37, -7.06]
+  - [34.18, -4.07]
+  - [33.98, -1.07]
+- type: barrel
+  e: 37.2
+  n: -10.9
+  choices:
+  - [37.59, -16.89]
+  - [37.39, -13.89]
+  - [37.2, -10.9]
+  - [37.01, -7.91]
+  - [36.81, -4.91]
+- type: barrel
+  e: 6.81
+  n: -17.45
+  choices:
+  - [0.81, -17.45]
+  - [3.81, -17.45]
+  - [6.81, -17.45]
+  - [9.81, -17.45]
+  - [12.81, -17.45]
+- type: barrel
+  e: 20.7
+  n: -18.36
+  choices:
+  - [14.7, -18.36]
+  - [17.7, -18.36]
+  - [20.7, -18.36]
+  - [23.7, -18.36]
+  - [26.7, -18.36]
+- type: barrel
+  e: 21.02
+  n: -19.6
+  choices:
+  - [15.02, -19.6]
+  - [18.02, -19.6]
+  - [21.02, -19.6]
+  - [24.02, -19.6]
+  - [27.02, -19.6]
+- type: barrel
+  e: 21.78
+  n: -25.62
+  choices:
+  - [15.78, -25.62]
+  - [18.78, -25.62]
+  - [21.78, -25.62]
+  - [24.78, -25.62]
+  - [27.78, -25.62]
+- type: tire
+  e: 6.83
+  n: 11.29
+  choices:
+  - [0.83, 11.29]
+  - [3.83, 11.29]
+  - [6.83, 11.29]
+  - [9.83, 11.29]
+  - [12.83, 11.29]
+- type: tire
+  e: -5.93
+  n: 3.94
+  choices:
+  - [-5.54, -2.05]
+  - [-5.74, 0.95]
+  - [-5.93, 3.94]
+  - [-6.12, 6.93]
+  - [-6.32, 9.93]
+- type: tire
+  e: 30.82
+  n: -22.85
+  choices:
+  - [31.21, -28.84]
+  - [31.01, -25.84]
+  - [30.82, -22.85]
+  - [30.63, -19.86]
+  - [30.43, -16.86]
+- type: pothole
+  e: -2.52
+  n: -7.86
+  choices:
+  - [-2.13, -13.85]
+  - [-2.33, -10.85]
+  - [-2.52, -7.86]
+  - [-2.71, -4.87]
+  - [-2.91, -1.87]
+- {type: stop_sign, name: stop_north, e: 17.0, n: 10.4, yaw_deg: -90}
+- {type: fake_sign_text, name: fake_center, e: 23.2, n: -3.6, yaw_deg: -90}
+- type: mannequin
+  name: pedestrian
+  e: 9.04
+  n: -10.88
+  yaw_deg: 0
+  motion:
+    path:
+    - [2.6, 0.15]
+    speed: 0.8
+    pause: 2.0
+    mode: back_and_forth
+    trigger: {robot_within: 10.0}
+  choices:
+  - [9.04, -10.88]
+  - [9.04, -6.88]
+  - [9.04, -14.88]

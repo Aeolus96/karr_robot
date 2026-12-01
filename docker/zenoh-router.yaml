@@ -1,0 +1,5 @@
+# The machine that runs the zenoh router (and usually the sim): publish its port so other machines can connect.
+services:
+  ros:
+    ports:
+      - "7447:7447"

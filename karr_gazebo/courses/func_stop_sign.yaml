@@ -1,0 +1,8 @@
+# Function test II.1 Stop sign detection, plus a fake sign later on (full course step 19: fake/real).
+# Signs face the oncoming robot (yaw -90 = face south). Swap them to test both cases.
+name: func_stop_sign
+site: igvc_ou
+start: {e: -1.7, n: -20.0, yaw_deg: 93.7}
+objects:
+  - {type: stop_sign, name: stop, e: 0.5, n: -4.0, yaw_deg: -90}
+  - {type: fake_sign_text, name: fake, e: 0.5, n: 4.0, yaw_deg: -90}

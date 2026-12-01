@@ -1,0 +1,5 @@
+# Site with no obstacles: lane keeping, mapping, localisation.
+name: empty
+site: igvc_ou
+start: {e: -1.7, n: -20.0, yaw_deg: 93.7}
+objects: []

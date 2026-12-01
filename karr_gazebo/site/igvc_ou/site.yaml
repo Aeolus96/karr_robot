@@ -1,0 +1,69 @@
+# IGVC site: the competition parking lot (Self-Drive course at the east end, room for AutoNav further west).
+# Hand-edited input for tools/build_site.py. Positions are local ENU metres from `datum` (east +x, north +y, REP-103).
+# Generated next to this file by tools/prepare_site.py: paint.yaml, trees.yaml, terrain.npz.
+# Hand-traced (edit freely): trace.yaml (layout), contours.yaml (lot heights).
+#
+# Field calibration: survey the course with RTK, then change only `datum` (and `heading_deg` if the whole site is
+# rotated) so local positions line up with the survey. Course files keep working because they use local metres.
+
+datum:
+  lat: 42.66822            # local (0, 0)
+  lon: -83.21680
+  # Height of local z = 0 above the WGS84 ellipsoid (what NavSatFix.altitude reports): 2016 USGS lidar ground at the
+  # datum is ~271.2 m NAVD88; geoid height here is about -34.5 m.
+  elevation: 236.7
+  heading_deg: 0.0         # Gazebo <spherical_coordinates> heading. Keep 0: the site data is already north-aligned.
+
+island: [-246.0, 94.0, -60.0, 52.0]   # e_min, e_max, n_min, n_max: the whole lot + the roads next to it
+                                      # (must match prepare_site.py ISLAND)
+
+terrain:
+  # Heights: terrain.npz (prepare_site.py) = USGS 3DEP 2016 ground (smoothed over the lot, which was rebuilt in 2018).
+  # contours.yaml (Google Earth 1 m contours, current) reshapes the east end around the Self-Drive course.
+  # When the lot is surveyed, drop survey.csv here (header e,n,z in local m, or lat,lon,alt): build_site.py uses it
+  # inside the surveyed area.
+  curb_height: 0.15                # sidewalks and grass sit this much above the pavement, with vertical curb faces
+  skirt_depth: 3.0                 # island edge drops this far below the lowest ground
+
+colors:                            # matte albedo, sRGB 0-255. Pavement checked against the robot's 360 camera
+  lot: [178, 173, 169]             # lot (light grey; tuned so the sim camera sees ~164,159,158 in sun like the 360 video)
+  road: [104, 105, 108]            # asphalt roads
+  concrete: [206, 201, 190]        # sidewalks
+  curb: [196, 192, 184]
+  grass: [104, 128, 72]
+  verge: [92, 136, 66]             # mown band along sidewalks and curbs
+  paint_white: [244, 246, 246]     # reflective tape
+  paint_yellow: [232, 170, 30]
+  paint_stall: [168, 150, 98]      # old faded stall paint
+  rim: [150, 122, 92]
+  sea: [126, 172, 204]
+  pole: [52, 54, 58]
+  pole_base: [180, 176, 166]
+  lamp: [40, 42, 46]
+  trunk: [104, 82, 62]
+  snag: [150, 140, 128]
+  leaves: [[78, 124, 56], [92, 138, 60], [66, 108, 50], [104, 140, 70], [118, 138, 60], [70, 116, 72]]   # x3 shades
+  conifers: [[52, 92, 64], [64, 104, 72], [46, 84, 70]]
+  bushes: [[84, 120, 52], [100, 132, 62], [112, 128, 56], [76, 110, 60]]
+
+# Light poles from the drone photo (perspective lean removed, ~10 m tall from the same lean). The west lot poles are in
+# trace.yaml. type twin = two luminaires on a short cross arm, single = one luminaire on an arm.
+# arm_yaw_deg: arm direction (0 = east, CCW).
+poles:
+  - {name: lot_nw, e: -13.72, n: 8.22, type: twin, height: 10.0, arm_yaw_deg: 0, base_height: 0.6}
+  - {name: lot_ne, e: 42.10, n: 10.49, type: twin, height: 10.0, arm_yaw_deg: 0, base_height: 0.6}
+  - {name: lot_sw, e: -13.02, n: -21.88, type: twin, height: 10.0, arm_yaw_deg: 0, base_height: 0.6}
+  - {name: lot_se, e: 43.34, n: -19.22, type: twin, height: 10.0, arm_yaw_deg: 0, base_height: 0.6}
+  - {name: grass_ne, e: 57.81, n: 28.56, type: single, height: 9.0, arm_yaw_deg: 0, base_height: 0.3}
+  - {name: island_s, e: 61.92, n: -18.97, type: single, height: 9.0, arm_yaw_deg: 0, base_height: 0.3}
+  - {name: corner_se, e: 63.36, n: -40.43, type: single, height: 9.0, arm_yaw_deg: 0, base_height: 0.3}
+
+trees:
+  conifer_north_of: 24.0           # prepare_site.py: crowns north of this line are conifers (the spruce row)
+  extra:                           # hand-added: {e, n, r, h, kind: deciduous|conifer|bush|snag}
+    - {e: 18.5, n: -37.5, r: 1.0, h: 16.0, kind: snag}    # dead tree in the south tree line (360 video)
+
+sun:                               # competition is early June; runs go from late morning to afternoon.
+  date: 2026-06-01                 # start at another time: igvc.launch.py time:=20:40; while running: set_time.py 21:30
+  local_time: '15:00'
+  utc_offset: -4

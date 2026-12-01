@@ -132,8 +132,9 @@ Windows: same commands with `.\dev.ps1` (run `Set-ExecutionPolicy -Scope Current
 | macOS, or anything headless | `vnc` | Desktop in the browser: <http://localhost:6080/vnc.html?autoconnect=1&resize=remote> |
 
 Rendering is software OpenGL (`LIBGL_ALWAYS_SOFTWARE=1`) by default, which is reliable everywhere but slow for Gazebo
-cameras; `cameras:=false` helps. To try the GPU on x11/wslg: `LIBGL_ALWAYS_SOFTWARE=0 ./dev.sh up`, then
-`./dev.sh glxtest`.
+cameras; `cameras:=false` helps. On a Linux laptop with an NVIDIA GPU (driver + nvidia-container-toolkit installed):
+`KARR_GPU=nvidia ./dev.sh up`, then `./dev.sh glxtest` should name the NVIDIA card (not yet tested on the student
+laptops). macOS can't pass a GPU into the container; Windows/WSLg GPU rendering is not set up yet.
 
 Only the `x11` mode (Linux) uses host networking. On Docker Desktop (Windows/macOS) the container is on a bridge network,
 so ROS 2 discovery with the real robot won't work from there; it's for working with the packages, rviz and sim.

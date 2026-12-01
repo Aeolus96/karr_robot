@@ -1,0 +1,7 @@
+# Function test V.4 Obstacle detection, lane changing: barrel in the right lane, change to the left lane and back.
+# Each start puts the barrel at one of three spots; ros2 service call /course/shuffle std_srvs/srv/Trigger re-rolls.
+name: func_obstacle_lane_change
+site: igvc_ou
+start: {e: -1.7, n: -20.0, yaw_deg: 93.7}
+objects:
+  - {type: barrel, name: block, choices: [[-1.7, -8.0], [-1.7, -4.0], [-1.7, 0.0]]}

@@ -1,0 +1,7 @@
+# Function tests I.2 Tire detection and VII.1 Pothole detection on the same lane.
+name: func_tire_pothole
+site: igvc_ou
+start: {e: -1.7, n: -20.0, yaw_deg: 93.7}
+objects:
+  - {type: pothole, name: pothole, e: -1.7, n: -9.0}
+  - {type: tire, name: tire, e: -1.7, n: 0.0, random_yaw: true, zone: [[-2.2, -0.5], [-1.2, -0.5], [-1.2, 0.5], [-2.2, 0.5]]}

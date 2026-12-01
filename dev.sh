@@ -17,6 +17,11 @@
 #
 # GUI mode is picked automatically: macOS -> vnc, Linux/WSL with $DISPLAY -> x11, else vnc.
 # Override with KARR_GUI=x11|vnc|none.  vnc mode: open http://localhost:6080/vnc.html
+# NVIDIA GPU (Linux host, x11): KARR_GPU=nvidia ./dev.sh up   (then ./dev.sh glxtest should name the NVIDIA card)
+# GPU in WSL2 (Docker inside WSL, renders through Mesa d3d12):  KARR_GUI=vnc KARR_GPU=wsl ./dev.sh up
+# ROS 2 over rmw_zenoh between machines (docs: karr_gazebo/README.md "Sim on another PC"):
+#   KARR_ZENOH=router ./dev.sh up    this machine runs the zenoh router (port 7447) and the sim
+#   KARR_ZENOH=client ./dev.sh up    connect to a router reached at host port ${ZENOH_PORT:-7448} (e.g. an ssh tunnel)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -25,6 +30,13 @@ if [[ -z "${KARR_GUI:-}" ]]; then
 fi
 files=(-f docker/compose.yaml)
 [[ "$KARR_GUI" != none ]] && files+=(-f "docker/gui-$KARR_GUI.yaml")
+[[ "${KARR_GPU:-}" == nvidia ]] && files+=(-f docker/gpu-nvidia.yaml)
+[[ "${KARR_GPU:-}" == wsl ]] && files+=(-f docker/gpu-wsl.yaml)
+case "${KARR_ZENOH:-}" in
+  router) files+=(-f docker/zenoh.yaml -f docker/zenoh-router.yaml) ;;
+  client) files+=(-f docker/zenoh.yaml)
+          export ZENOH_CONFIG_OVERRIDE="${ZENOH_CONFIG_OVERRIDE:-mode=\"client\";connect/endpoints=[\"tcp/host.docker.internal:${ZENOH_PORT:-7448}\"]}" ;;
+esac
 if [[ "$(uname -s)" == Linux ]]; then export USER_UID="$(id -u)" USER_GID="$(id -g)"; fi
 
 dc() { docker compose "${files[@]}" "$@"; }

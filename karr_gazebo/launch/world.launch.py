@@ -33,5 +33,7 @@ def generate_launch_description():
         # package://karr_description/... -> <prefix>/share/karr_description/...
         AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.join(get_package_prefix('karr_description'), 'share')),
         AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.join(get_package_share_directory('karr_gazebo'), 'worlds')),
+        # model://igvc_barrel etc. and generated site models
+        AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.join(get_package_share_directory('karr_gazebo'), 'models')),
         OpaqueFunction(function=_gazebo),
     ])

@@ -24,11 +24,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ros-jazzy-ros2-control \
       ros-jazzy-ros2-controllers \
       ros-jazzy-teleop-twist-keyboard \
+      ros-jazzy-rmw-zenoh-cpp \
       python3-pytest \
       liburdfdom-tools \
       python3-colcon-common-extensions \
       python3-rosdep \
-      python3-numpy python3-matplotlib \
+      python3-numpy python3-matplotlib python3-scipy python3-pil python3-shapely \
       mesa-utils \
       tigervnc-standalone-server novnc python3-websockify fluxbox xterm \
       sudo git nano less bash-completion \

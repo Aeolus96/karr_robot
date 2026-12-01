@@ -1,0 +1,12 @@
+# ROS 2 over rmw_zenoh (instead of DDS): one TCP connection to a zenoh router, so it works across Tailscale, ssh
+# tunnels and Docker Desktop's VM, where DDS multicast discovery doesn't. Enabled with KARR_ZENOH=router|client.
+# Every ROS process in the container then uses zenoh. Clients (KARR_ZENOH=client) use mode=client so all traffic goes
+# through the router (peers would try to reach the far side's nodes directly and fail). On the router machine start:
+#   ros2 run rmw_zenoh_cpp rmw_zenohd
+services:
+  ros:
+    environment:
+      - RMW_IMPLEMENTATION=rmw_zenoh_cpp
+      - ZENOH_CONFIG_OVERRIDE=${ZENOH_CONFIG_OVERRIDE:-}
+    extra_hosts:
+      - host.docker.internal:host-gateway

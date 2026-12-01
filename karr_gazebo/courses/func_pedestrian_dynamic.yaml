@@ -1,0 +1,14 @@
+# Function test V.2 Obstructed DYNAMIC pedestrian: hidden behind a barrel on the right, the pedestrian walks into the
+# lane when the robot is 9 m away, stays in the lane (until /course/reset), then the robot has to stop for it.
+# Try other timings: change robot_within, speed or delay and save; course_manager applies it straight away.
+name: func_pedestrian_dynamic
+site: igvc_ou
+start: {e: -1.7, n: -20.0, yaw_deg: 93.7}
+objects:
+  - {type: barrel, name: blind, e: 0.9, n: -3.2}
+  - type: mannequin
+    name: ped
+    e: 1.3
+    n: -2.0
+    yaw_deg: 180                   # facing west, towards the lane
+    motion: {path: [[-3.0, 0.0]], speed: 1.1, mode: once, trigger: {robot_within: 9.0}}

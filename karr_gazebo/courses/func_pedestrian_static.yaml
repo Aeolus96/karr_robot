@@ -1,0 +1,7 @@
+# Function test V.1 Unobstructed STATIC pedestrian detection: pedestrian standing in the robot's lane.
+# West road, northbound right lane (centre e = -1.7; left lane e = -4.7). Format: courses/README.md.
+name: func_pedestrian_static
+site: igvc_ou
+start: {e: -1.7, n: -20.0, yaw_deg: 93.7}
+objects:
+  - {type: mannequin, name: ped, e: -1.7, n: -2.0, yaw_deg: -90}
