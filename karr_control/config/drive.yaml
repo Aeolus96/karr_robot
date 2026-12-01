@@ -20,7 +20,7 @@ karr_drive:
     odom_frame: odom
     base_frame: base_footprint
 
-    # Safety limits applied to cmd_vel before the kinematics (see karr_control/limits.py). Write all as decimals.
+    # Safety limits applied to cmd_vel before the kinematics (see include/karr_control/limits.hpp). Write all as decimals.
     limits:
       max_speed: 2.68          # m/s forward (6 mph)
       max_reverse_speed: 1.0   # m/s

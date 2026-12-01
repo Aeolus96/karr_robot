@@ -17,17 +17,27 @@
 
   GUI goes through WSLg by default. If that doesn't work:  $env:KARR_GUI='vnc'  then open
   http://localhost:6080/vnc.html
+  GPU: on by default when nvidia-smi is found (Gazebo renders through WSL's D3D12 driver instead of the CPU; RTF 0.5 ->
+  1.0 on a laptop RTX 3070 Ti). Force with $env:KARR_GPU='wsl', turn off with $env:KARR_GPU='none'. Check: .\dev.ps1 glxtest
+  (after changing it run .\dev.ps1 down first, so the container is recreated).
 #>
 param([Parameter(Position=0)][string]$Cmd = 'help',
       [Parameter(Position=1, ValueFromRemainingArguments=$true)][string[]]$Rest)
 
-$ErrorActionPreference = 'Stop'
+# 'Continue', not 'Stop': docker compose writes progress to stderr, which PowerShell 5.1 turns into a fatal error when
+# the output is redirected (.\dev.ps1 build *> log.txt). Failures are caught with $LASTEXITCODE instead.
+$ErrorActionPreference = 'Continue'
 Set-Location $PSScriptRoot
 $gui = if ($env:KARR_GUI) { $env:KARR_GUI } else { 'wslg' }
+$gpu = if ($env:KARR_GPU) { $env:KARR_GPU } elseif (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { 'wsl' } else { 'none' }
 $files = @('-f', 'docker/compose.yaml')
 if ($gui -ne 'none') { $files += @('-f', "docker/gui-$gui.yaml") }
+if ($gpu -eq 'wsl') { $files += @('-f', 'docker/gpu-wsl.yaml') }
 
-function DC { docker compose @files @args }
+function DC {
+  docker compose @files @args
+  if ($LASTEXITCODE -ne 0) { Write-Host "docker compose $($args -join ' ') failed (exit $LASTEXITCODE)"; exit $LASTEXITCODE }
+}
 function Up {
   DC up -d
   if ($gui -eq 'vnc') { Write-Host 'GUI: http://localhost:6080/vnc.html?autoconnect=1&resize=remote' }
@@ -48,5 +58,5 @@ switch ($Cmd) {
   'test'    { Up; In-Ws 'colcon build --symlink-install && colcon test --event-handlers console_direct+ && colcon test-result --verbose' }
   'glxtest' { Up; In-Ws 'glxinfo -B | grep -i renderer' }
   'reset'   { DC down -v }
-  default   { (Get-Content $PSCommandPath -TotalCount 20) -join "`n" | Write-Host }
+  default   { (Get-Content $PSCommandPath -TotalCount 23) -join "`n" | Write-Host }
 }

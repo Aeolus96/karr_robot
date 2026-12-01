@@ -2,7 +2,8 @@
 
   ros2 launch karr_gazebo igvc.launch.py                              # course igvc2026_full
   ros2 launch karr_gazebo igvc.launch.py course:=empty cameras:=false
-  ros2 launch karr_gazebo igvc.launch.py course:=/path/to/test.yaml gui:=false rviz:=false teleop:=false
+  ros2 launch karr_gazebo igvc.launch.py course:=/path/to/test.yaml rviz:=false teleop:=false   # headless
+  ros2 launch karr_gazebo igvc.launch.py gui:=true                    # Gazebo window (drag objects, look around)
   ros2 launch karr_gazebo igvc.launch.py time:=21:40                 # dusk/night: sky, sun, moon, pole lights
 
 time:=HH:MM (local, on the site's date, June 1) sets the sky box, which is also the environment light on every surface
@@ -74,12 +75,12 @@ def _setup(context):
         IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(share, 'launch', 'sim.launch.py')),
                                  launch_arguments=args.items()),
         Node(package='karr_gazebo', executable='course_manager.py', output='screen',
-             parameters=[{'course': path, 'world': site, 'robot': 'karr', 'use_sim_time': True}]),
+             parameters=[{'course': path, 'world': site, 'robot': 'karr'}]),   # sim time from Gazebo's pose stamps, no /clock
     ]
 
 
 def generate_launch_description():
-    defaults = dict(gui='true', rviz='true', teleop='true', steering_mode='front', gps_mode='dual', cameras='true',
+    defaults = dict(gui='false', rviz='true', teleop='true', steering_mode='front', gps_mode='dual', cameras='true',
                     lidar='true')
     return LaunchDescription([
         DeclareLaunchArgument('time', default_value='',

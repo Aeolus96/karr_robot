@@ -1,0 +1,11 @@
+# Copy to %USERPROFILE%\.wslconfig (per-user, no admin). Then: quit Docker Desktop, run `wsl --shutdown`, start Docker Desktop.
+# Applies to every WSL 2 VM for this user, including Docker Desktop's.
+[wsl2]
+# Hard ceiling for the Linux VM (Docker + sim + student code). Default is 50 % of Windows RAM.
+# 16 GB laptop: 8GB  |  32 GB laptop: 12GB. The full sim stack uses ~1.5 GB inside the VM; the rest is headroom.
+memory=8GB
+swap=4GB
+
+[experimental]
+# Give page cache back to Windows right away instead of holding it (documented default is dropCache; set explicitly).
+autoMemoryReclaim=dropCache

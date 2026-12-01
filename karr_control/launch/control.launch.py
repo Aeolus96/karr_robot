@@ -14,11 +14,6 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
     cm = LaunchConfiguration('controller_manager')
 
-    def spawner(name):
-        return Node(package='controller_manager', executable='spawner', output='screen',
-                    arguments=[name, '--controller-manager', cm, '--controller-manager-timeout', '120'],
-                    parameters=[{'use_sim_time': use_sim_time}])
-
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='false', description='Use /clock (simulation)'),
         DeclareLaunchArgument('steering_mode', default_value='front',
@@ -28,9 +23,12 @@ def generate_launch_description():
                               description='karr_drive parameter file'),
         DeclareLaunchArgument('controller_manager', default_value='/controller_manager'),
 
-        spawner('joint_state_broadcaster'),
-        spawner('steering_controller'),
-        spawner('wheel_controller'),
+        # One spawner for all three. --switch-timeout: activation waits for controller_manager update cycles, which
+        # take longer than the 5 s default when the sim runs slowly (software rendering, big worlds).
+        Node(package='controller_manager', executable='spawner', output='screen',
+             arguments=['joint_state_broadcaster', 'steering_controller', 'wheel_controller',
+                        '--controller-manager', cm, '--controller-manager-timeout', '120', '--switch-timeout', '60'],
+             parameters=[{'use_sim_time': use_sim_time}]),
         Node(package='karr_control', executable='drive_node', name='karr_drive', output='screen',
              parameters=[LaunchConfiguration('drive_params'),
                          {'use_sim_time': use_sim_time, 'steering_mode': LaunchConfiguration('steering_mode')}]),

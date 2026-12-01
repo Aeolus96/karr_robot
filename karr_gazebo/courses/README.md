@@ -31,7 +31,7 @@ robot starting at its south end, so they work with the default start.
 Everything works while the sim runs. course_manager applies each change within about a second, moving only what
 changed.
 
-1. **Start** the sim with any course (or `course:=empty`), with the Gazebo window (`gui:=true`, the default).
+1. **Start** the sim with any course (or `course:=empty`), with the Gazebo window (`gui:=true`; it is off by default).
 2. **Place objects** in any of these ways:
    - **Edit the YAML** in your editor and save. Objects move, appear or disappear.
    - **Command line** (`ros2 run karr_gazebo course_tool.py ...`): `add barrel 12.5 -3.0`, `move barrel_0 12.5 -2.0 90`,

@@ -34,7 +34,12 @@ Dev laptops: x86 Windows/Ubuntu, Apple Silicon macOS. Keep everything arch- and 
 - Time of day: `scripts/daylight.py` (sun, phases, poles on 17 min after sunset; lights' level goes in their colour,
   gz ignores intensity values). `igvc.launch.py time:=HH:MM` writes a recoloured sky model + world to `~/.ros/karr_sky`
   (env map is fixed once gz starts); `scripts/set_time.py` moves sun/moon/poles at run time.
-- karr_control: cmd_vel -> limits.py (speed/accel/turn-vs-speed) -> kinematics.py (Ackermann, modes front|four_wheel,
-  no crab) -> commands. Both modules are ROS-free; tests: `python3 -m pytest karr_control/test` or `./dev.sh test`.
+- karr_control (C++, ament_cmake): cmd_vel -> limits (speed/accel/turn-vs-speed) -> kinematics (Ackermann, modes
+  front|four_wheel, no crab) -> commands, in `drive_node.cpp`. limits/kinematics are a ROS-free library with gtests:
+  `colcon test --packages-select karr_control` or `./dev.sh test`.
+- Node language: C++ for anything that handles sensor data first-hand or runs in the control loop. Python only for slow
+  work (scripts, tools, sim helpers like course_manager, models on reduced data) or when there's a clear reason.
+- Sim defaults (from the student-laptop test): 2 ms physics step in every world, one merged ros_gz_bridge, Gazebo
+  window off (`gui:=true` to open it), teleop and course_manager not on sim time (1 kHz/500 Hz /clock is costly).
 - Follow REP-103/REP-105. Frame and joint reference: `karr_description/README.md`.
 - Never run anything that moves hardware or touches the robot network without asking.

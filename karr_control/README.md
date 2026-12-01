@@ -10,7 +10,7 @@ ros2 launch karr_control teleop.launch.py xterm:=true      # keyboard teleop in 
 
 ```
                 ┌──────────────────────── karr_drive ────────────────────────┐
-cmd_vel ──────► │ limits.py ──► kinematics.py ──► steering alignment check   │──► /steering_controller/commands ──► Gazebo
+cmd_vel ──────► │ limits ─────► kinematics ────► steering alignment check    │──► /steering_controller/commands ──► Gazebo
                 │ speed, accel,   Ackermann       (slow wheels while steering │──► /wheel_controller/commands        (robot: motors)
                 │ turn vs speed   angles+speeds    motors catch up)          │──► /cmd_vel_limited (debug)
 joint_states ─► │ odometry (least squares over all 4 wheels)                  │──► /odom, TF odom → base_footprint
@@ -42,7 +42,8 @@ turns (`wz × 0.356 m`). The odometry reports that honestly.
 (`steered_modules="fl fr"`). `four_wheel` then refuses to start. When the rear motors arrive, put them back in all three
 places; nothing in the description or sim changes. The sim always has all four.
 
-How the commands are computed is in [kinematics.py](karr_control/kinematics.py) (no ROS, unit tested in `test/`).
+How the commands are computed is in [kinematics.hpp](include/karr_control/kinematics.hpp) /
+[kinematics.cpp](src/kinematics.cpp) (no ROS, unit tested in `test/`).
 
 **Driving turns vs swing turns.** In `front` mode the turning centre sits on the rear axle line and can move in all
 the way to the robot's centre line, which gives a *swing turn* about the middle of the rear axle (front wheels at ~72°,
@@ -58,7 +59,7 @@ The limiter keeps the two apart:
 
 ## Safety limits
 
-`cmd_vel` is never used as-is. Every cycle (50 Hz) it passes through [limits.py](karr_control/limits.py), set in
+`cmd_vel` is never used as-is. Every cycle (50 Hz) it passes through [limits.hpp](include/karr_control/limits.hpp), set in
 `drive.yaml` under `limits:`. While driving, the turn is handled as a turning radius rather than a turn rate, so
 speeding up or slowing down keeps the robot on the same arc.
 
@@ -104,6 +105,9 @@ Things this package doesn't do yet, roughly in order of usefulness for the real 
 
 | File | What |
 |---|---|
+| `src/drive_node.cpp` | `karr_drive` (C++): parameters, topics, odometry |
+| `include/karr_control/`, `src/kinematics.cpp`, `src/limits.cpp` | ROS-free core (`karr_control_core` library): Ackermann kinematics, safety limits |
+| `test/` | gtest unit tests for the core: `colcon test --packages-select karr_control` (or `./dev.sh test`) |
 | `config/drive.yaml` | `karr_drive` parameters: steering mode, module geometry, wheel radius, safety limits, timeouts, frames |
 | `config/controllers.yaml` | ros2_control: joint_state_broadcaster, steering (position) and wheel (velocity) group controllers |
 | `urdf/karr_ros2_control.xacro` | `<ros2_control>` block; the robot xacro picks the hardware plugin (Gazebo or CAN) |

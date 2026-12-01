@@ -131,10 +131,21 @@ Windows: same commands with `.\dev.ps1` (run `Set-ExecutionPolicy -Scope Current
 | Windows 11 (PowerShell) | `wslg` | Native windows through WSLg. Needs Docker Desktop with the WSL 2 engine. |
 | macOS, or anything headless | `vnc` | Desktop in the browser: <http://localhost:6080/vnc.html?autoconnect=1&resize=remote> |
 
-Rendering is software OpenGL (`LIBGL_ALWAYS_SOFTWARE=1`) by default, which is reliable everywhere but slow for Gazebo
-cameras; `cameras:=false` helps. On a Linux laptop with an NVIDIA GPU (driver + nvidia-container-toolkit installed):
-`KARR_GPU=nvidia ./dev.sh up`, then `./dev.sh glxtest` should name the NVIDIA card (not yet tested on the student
-laptops). macOS can't pass a GPU into the container; Windows/WSLg GPU rendering is not set up yet.
+**GPU.** Without one, Gazebo renders on the CPU (`LIBGL_ALWAYS_SOFTWARE=1`): reliable everywhere, but the sim runs at
+about half speed with cameras on (`cameras:=false` helps). `./dev.sh glxtest` / `.\dev.ps1 glxtest` shows what you got.
+
+| Host | GPU rendering |
+| --- | --- |
+| Windows + NVIDIA (Docker Desktop) | On by default in `dev.ps1` when `nvidia-smi` exists (`docker/gpu-wsl.yaml`, Mesa D3D12 through WSL, no admin). `$env:KARR_GPU='none'` turns it off. glxtest: `D3D12 (NVIDIA ...)`. Setting `LIBGL_ALWAYS_SOFTWARE=0` alone does nothing on Docker Desktop. |
+| Docker inside WSL2 | `KARR_GPU=wsl ./dev.sh up` (same overlay; headless boxes need `KARR_GUI=vnc`) |
+| Linux + NVIDIA | `KARR_GPU=nvidia ./dev.sh up` (driver + nvidia-container-toolkit installed) |
+| macOS | Not possible (no GPU passthrough into containers) |
+
+After changing `KARR_GPU`/`KARR_GUI`, run `down` first so the container is recreated.
+
+**Laptops with 16 GB RAM (Windows).** Docker Desktop's VM may grow to half of Windows' RAM and keeps freed memory as
+cache. Copy [docker/wslconfig.example](docker/wslconfig.example) to `%USERPROFILE%\.wslconfig` (per user, no admin),
+quit Docker Desktop, run `wsl --shutdown`, start Docker again. The sim stack itself uses about 1.5 GB inside the VM.
 
 Only the `x11` mode (Linux) uses host networking. On Docker Desktop (Windows/macOS) the container is on a bridge network,
 so ROS 2 discovery with the real robot won't work from there; it's for working with the packages, rviz and sim.
@@ -151,6 +162,7 @@ Desktop. `QStandardPaths: wrong permissions on runtime directory` is harmless wi
 ./dev.sh sim                                          # defaults below
 ./dev.sh sim steering_mode:=four_wheel gps_mode:=single
 ./dev.sh sim cameras:=false                           # much faster without a GPU
+./dev.sh sim gui:=true                                # also open the Gazebo window
 ```
 
 | Argument | Default | Options |
@@ -158,7 +170,8 @@ Desktop. `QStandardPaths: wrong permissions on runtime directory` is harmless wi
 | `steering_mode` | `front` | `front`: front Ackermann, rear wheels locked straight · `four_wheel`: double Ackermann (rear steers opposite to front) |
 | `gps_mode` | `dual` | `dual`: left + right antennas · `single`: left only |
 | `cameras` / `lidar` | `true` | Turn sensors off to speed things up |
-| `gui` / `rviz` / `teleop` | `true` | Gazebo window, rviz2, teleop xterm |
+| `gui` | `false` | Gazebo window. Off by default: it is a second 3D renderer (~1–2 cores) and makes the real-time factor bounce; rviz already shows the robot, lidar and camera. Turn it on to look around or drag objects. |
+| `rviz` / `teleop` | `true` | rviz2, teleop xterm |
 | `world` | `basic.sdf` | Any world in `karr_gazebo/worlds` or a full path |
 
 Details: [karr_gazebo](karr_gazebo/README.md) (sensors, topics) and [karr_control](karr_control/README.md) (steering modes,

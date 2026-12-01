@@ -804,8 +804,8 @@ def main():
 {hdr}
 <sdf version="1.9">
   <world name="{site}">
-    <physics name="1ms" type="dart">
-      <max_step_size>0.001</max_step_size>
+    <physics name="2ms" type="dart">
+      <max_step_size>0.002</max_step_size>
       <real_time_factor>1.0</real_time_factor>
       <dart><collision_detector>bullet</collision_detector></dart>
     </physics>

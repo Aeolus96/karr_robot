@@ -165,6 +165,7 @@ class CourseManager(Node):
         self.robot = self.get_parameter('robot').value
         self.gz = GzNode()
         self.robot_xy, self.pose_of = None, {}
+        self.sim_now = 0.0       # sim time (s) from the pose stamps: motion follows the sim even when RTF < 1
         self.gz.subscribe(Pose_V, f'/world/{self.world}/dynamic_pose/info', self.on_poses)
         self.course, self.templates, self.objects, self.peds, self.tracks = {}, {}, {}, [], []
         self.path, self.mtime, self.terrain, self.rng = None, None, None, None
@@ -175,7 +176,7 @@ class CourseManager(Node):
         self.create_service(Trigger, '/course/start', self.srv_start)
         self.create_service(Trigger, '/course/shuffle', self.srv_shuffle)
         self.create_subscription(String, '/course/trigger', self.on_trigger, 10)
-        self.sim_t0 = time.monotonic()
+        self.sim_t0 = self.sim_now
         self.create_timer(1.0 / RATE, self.tick)
         self.create_timer(1.0, self.watch)
 
@@ -401,6 +402,7 @@ class CourseManager(Node):
 
     # ---- callbacks ----
     def on_poses(self, msg):
+        self.sim_now = msg.header.stamp.sec + msg.header.stamp.nsec * 1e-9
         for p in msg.pose:
             if p.name == self.robot:
                 self.robot_xy = (p.position.x, p.position.y)
@@ -413,7 +415,7 @@ class CourseManager(Node):
         time.sleep(0.2)
         res.success = self.spawn(list(self.objects), [])
         self.peds = [Mover(o) for o in self.objects.values() if movable(o)]
-        self.sim_t0 = time.monotonic()
+        self.sim_t0 = self.sim_now
         res.message = 'course reset'
         return res
 
@@ -425,7 +427,7 @@ class CourseManager(Node):
         self.place(list(self.templates))
         self.peds = [Mover(o) for o in self.objects.values() if movable(o)]
         res.success = self.spawn(list(self.objects), [])
-        self.sim_t0 = time.monotonic()
+        self.sim_t0 = self.sim_now
         res.message = 'course shuffled: ' + ', '.join(f"{n}=({o['e']:.1f},{o['n']:.1f})" for n, o in self.objects.items()
                                                        if 'zone' in o or 'choices' in o)
         return res
@@ -439,7 +441,7 @@ class CourseManager(Node):
         hit = []
         for p in self.peds:
             if p.trigger.get('manual') and not p.started and which in ('all', p.name):
-                p.started, p.t0 = True, time.monotonic() + p.delay
+                p.started, p.t0 = True, self.sim_now + p.delay
                 p.adopt(self.pose_of.get(p.name))
                 hit.append(p.name)
         return ('started: ' + ', '.join(hit)) if hit else 'nothing to start'
@@ -451,11 +453,11 @@ class CourseManager(Node):
         if not self.spawned:
             if self.gz.service_info(f'/world/{self.world}/create_multiple'):
                 self.spawned = self.spawn_all()
-                self.sim_t0 = time.monotonic()
+                self.sim_t0 = self.sim_now
             return
         if not self.peds:
             return
-        now = time.monotonic()
+        now = self.sim_now
         msg = Pose_V()
         for p in self.peds:
             if not p.started:

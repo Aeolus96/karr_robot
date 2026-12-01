@@ -1,8 +1,12 @@
-# GPU rendering for Docker inside WSL2 (Windows): Gazebo/rviz OpenGL goes through Mesa's d3d12 driver to the Windows
-# GPU driver via /dev/dxg (WSL has no native NVIDIA OpenGL). Enabled with KARR_GPU=wsl (dev.sh).
-# Needs an X display: use it with KARR_GUI=vnc (headless EGL only finds the software device in WSL, so Gazebo would
-# fall back to llvmpipe). Check: KARR_GUI=vnc KARR_GPU=wsl ./dev.sh glxtest should print "D3D12 (NVIDIA ...)".
-# Measured on the lab RTX 5090: igvc site, 3 cameras at 10 Hz, real-time factor 1.0, ~16 % GPU.
+# GPU rendering on Windows (Docker Desktop with the WSL 2 engine, or Docker inside WSL2): Gazebo/rviz OpenGL goes
+# through Mesa's d3d12 driver to the Windows GPU driver via /dev/dxg (WSL has no native NVIDIA OpenGL). No admin rights.
+#   Windows + Docker Desktop: on by default in dev.ps1 when nvidia-smi exists ($env:KARR_GPU='wsl' / 'none').
+#   Docker inside WSL2: KARR_GPU=wsl ./dev.sh up. Needs an X display (WSLg, or KARR_GUI=vnc on a headless box such as
+#   the lab PC): headless EGL only finds the software device in WSL, so Gazebo would fall back to llvmpipe.
+# Check: glxtest should print "D3D12 (NVIDIA ...)". MESA_D3D12_DEFAULT_ADAPTER_NAME picks the NVIDIA GPU on hybrid
+# Intel + NVIDIA laptops.
+# Measured: laptop RTX 3070 Ti, basic world, everything on: RTF 0.5 -> 1.0, CPU 10.7 -> 5.5 cores.
+#           lab RTX 5090, igvc site, 3 cameras at 10 Hz: RTF 1.0, ~16 % GPU.
 services:
   ros:
     devices:

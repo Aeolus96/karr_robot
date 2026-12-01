@@ -35,7 +35,8 @@ The real robot never loads this file.
 
 ## Sensors
 
-Gazebo's own sensors stand in for the real ones, and `ros_gz_bridge` (`config/bridge_*.yaml`) brings them into ROS under
+Gazebo's own sensors stand in for the real ones, and one `ros_gz_bridge` process (config merged at launch from
+`config/bridge_*.yaml` for the enabled sensors) brings them into ROS under
 **the same topic names and frame_ids the real drivers use**. Code written against the sim should run on the robot
 unchanged. **No vendor packages are needed for the sim** (no Livox SDK, ZED SDK/CUDA or u-blox driver); those are only
 installed on the robot.
@@ -128,7 +129,7 @@ keep working because they use local metres.
 Gazebo moves the robot with the **collision shapes** from the URDF (a box for the body, a cylinder per wheel), not the
 visual meshes. See "Which geometry is used where" in [karr_description](../karr_description/README.md).
 
-Each simulation step (1 ms):
+Each simulation step (2 ms):
 1. ros2_control sets each wheel joint's target speed (from `karr_drive`).
 2. The **collision detector** finds where each wheel cylinder touches the ground and how far it sinks in.
 3. The **physics solver** (DART) pushes back on those contacts, and **friction** (μ = 1 for rubber on ground) limits how
@@ -140,13 +141,16 @@ odometry moved the robot about 0.4 m. **The fix** was switching to the Bullet co
 contacts on cylinders:
 
 ```xml
-<physics name="1ms" type="dart">
+<physics name="2ms" type="dart">
+  <max_step_size>0.002</max_step_size>
   <dart><collision_detector>bullet</collision_detector></dart>
 </physics>
 ```
 
 Now odometry and ground truth agree within ~10 % (the rest is real scrub while steering). **Every new world needs this
-`<dart>` block.**
+`<dart>` block and the 2 ms step.** Gazebo publishes `/clock` once per step, and every node with `use_sim_time` handles
+each one: at 1 ms an empty Python node used 29 % of a core doing nothing, at 2 ms 15 %. Odometry accuracy is the same
+(straight and 1 m-radius turns within 1 % of ground truth on a student laptop).
 
 How to spot slip yourself: compare `/odom` (what the wheels think happened) with the GPS fix or Gazebo's model pose
 (what really happened). If odometry runs far ahead, the wheels are slipping. Wheel friction (μ = 1) and sensor noise
@@ -160,12 +164,12 @@ VM, where DDS discovery (multicast) does not. Zenoh only forwards topics someone
 only cross the network if you ask for them.
 
 ```bash
-# GPU box (Linux or WSL2 with Docker): router + sim. Windows/WSL: KARR_GUI=vnc KARR_GPU=wsl (the GPU needs the
-# virtual X display); Linux: KARR_GPU=nvidia
+# GPU box (Linux or WSL2 with Docker): router + sim. Windows/WSL: KARR_GUI=vnc KARR_GPU=wsl (the GPU needs an X
+# display; a headless box has no WSLg); Linux: KARR_GPU=nvidia
 KARR_GUI=vnc KARR_GPU=wsl KARR_ZENOH=router ./dev.sh up
 docker compose -f docker/compose.yaml exec -d ros ws-env bash -c "ros2 run rmw_zenoh_cpp rmw_zenohd"
 docker compose -f docker/compose.yaml exec ros ws-env bash -c \
-  "colcon build --symlink-install && ros2 launch karr_gazebo igvc.launch.py gui:=false rviz:=false teleop:=false"
+  "colcon build --symlink-install && ros2 launch karr_gazebo igvc.launch.py rviz:=false teleop:=false"
 
 # laptop: tunnel the router port over ssh (nothing to open on the GPU box), then a zenoh client container
 ssh -N -L 7448:localhost:7447 -L 6081:localhost:6080 <user>@<gpu-box> &   # 6081: the box's Gazebo GUI in a browser
@@ -182,16 +186,35 @@ Both sides must use the same RMW. A laptop container without `KARR_ZENOH` speaks
 container (`./dev.sh down`, then `up` with the new variables) to switch.
 
 
-Without a GPU (default in the dev container), the three cameras are the slowest part. `cameras:=false` helps a lot.
-Watch the real-time factor at the bottom of the Gazebo window. Measured on an M-series MacBook (arm64, software
-rendering):
+## Performance
 
-| World | Everything on | Lidar, no cameras |
-|---|---|---|
-| `basic.sdf` (browser GUI) | ~25 % | ~30 % |
-| `igvc_ou.sdf` (headless, whole lot) | 40–80 %, but cameras publish only ~1 Hz | 55–75 % |
+Real-time factor (RTF) = sim seconds per wall second; below 1.0 every sensor publishes proportionally slower in wall
+time. `ros2 topic echo /clock` or the Gazebo window's bottom bar shows it.
 
-| `igvc_ou.sdf`, lab RTX 5090 in WSL2 (`KARR_GUI=vnc KARR_GPU=wsl`) | 100 %, cameras at 10 Hz, ~16 % GPU | 100 % |
+| Machine | World | Setup | RTF | Notes |
+|---|---|---|---|---|
+| Windows laptop, i7 + RTX 3070 Ti 8 GB, 32 GB | `basic.sdf` | GPU, no Gazebo window, 2 ms step (≈ today's defaults) | 1.00 | ~2.4 CPU cores, ~1.1 GB in the container, all sensors at full rate |
+| same | `basic.sdf` | GPU, Gazebo window, 1 ms step (old defaults) | 0.95–1.00 | ~5.5 cores, 1.4 GB |
+| same | `basic.sdf` | software rendering, everything on | ~0.5 | ~10.7 cores, sensors at half rate |
+| same | `basic.sdf` | headless (no windows) | 1.00 | ~2 cores, 0.9 GB |
+| Lab RTX 5090 (WSL2, `KARR_GUI=vnc KARR_GPU=wsl`) | `igvc_ou.sdf` | everything on | 1.00 | cameras at 10 Hz, ~16 % GPU |
+| M-series MacBook (software rendering, no GPU possible) | `basic.sdf` | browser GUI | ~0.25 (~0.30 without cameras) | |
+| same | `igvc_ou.sdf` | headless | 0.4–0.8, cameras ~1 Hz | 0.55–0.75 without cameras |
 
-A Linux laptop with an NVIDIA GPU (`KARR_GPU=nvidia ./dev.sh up`) should also run the cameras at their full 10 Hz.
+GPU utilisation of 15–25 % is expected: the sim is latency-bound (render, read back, publish), not GPU-bound. Without a
+GPU the three cameras are the slowest part; `cameras:=false` helps a lot.
+
+**Measure rates with a C++ subscriber.** Python (rclpy) subscribers can't keep up with several 960 × 600 image streams:
+one Python node subscribed to all three cameras and the lidar got 3–6 Hz per camera while the sim published 10 Hz, and
+`ros2 topic hz` (also Python) shows ~5 Hz for one camera. Check rates with `ros2 bag record -d 10 <topics>` and
+`ros2 bag info`. Nodes that process sensor data first-hand (images, point clouds, IMU) belong in C++; Python is fine
+for slow work on already reduced data (a model on a cropped, downsampled image, scripts, tools). If a Python node must
+take images, subscribe only to the cameras it needs, with `qos_profile_sensor_data`.
+
+**Startup warnings you can ignore:** `XML Element[gz_frame_id] ... not defined in SDF` (two per sensor; Gazebo still
+uses it), `IMU sensor 'livox_imu' not found in hardware_info` (gz_ros2_control only drives joints here; the IMU comes
+through the bridge), `Desired controller update period (0.01 s) is slower than the gazebo simulation period`,
+`Executor is not available during hardware component initialization`, and on Windows
+`QStandardPaths: wrong permissions on runtime directory`.
+
 Wheel slip on the IGVC terrain mesh: driving 6 m, odometry and ground truth agree to 2 %.
