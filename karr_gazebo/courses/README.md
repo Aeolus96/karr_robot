@@ -31,9 +31,16 @@ robot starting at its south end, so they work with the default start.
 Everything works while the sim runs. course_manager applies each change within about a second, moving only what
 changed.
 
+**Your edits never change tracked files.** When a shipped course (this folder) is loaded, course_manager copies it to
+`courses/local/<name>.yaml` (git-ignored) and watches that copy; the YAML editing and `course_tool.py` below change the
+copy.
+`course_tool.py list` prints its path. Loading the shipped course again starts a fresh copy (the previous one is kept
+as `<name>.prev.yaml`), so give a setup you want to keep its own name (step 4).
+
 1. **Start** the sim with any course (or `course:=empty`), with the Gazebo window (`gui:=true`; it is off by default).
 2. **Place objects** in any of these ways:
-   - **Edit the YAML** in your editor and save. Objects move, appear or disappear.
+   - **Edit the YAML** (the copy in `karr_gazebo/courses/local/`) in your editor and save. Objects move, appear or
+     disappear.
    - **Command line** (`ros2 run karr_gazebo course_tool.py ...`): `add barrel 12.5 -3.0`, `move barrel_0 12.5 -2.0 90`,
      `remove barrel_0`, `list`. These edit the same file for you.
    - **Drag in Gazebo:** select an object and press `T` (translate) or `R` (rotate), then drag. The Component Inspector shows
@@ -41,9 +48,11 @@ changed.
 3. **Find coordinates:** `course_tool.py list` prints every object's file and live position, and flags moved ones. In
    Gazebo, drop or drag an object where you want something and read its pose. Positions are local metres: e = east =
    Gazebo x, n = north = Gazebo y. yaw_deg 0 = facing east, 90 = north.
-4. **Keep it:** `course_tool.py new my_test --from func_stop_sign` makes a new file in `courses/`, then
-   `course_tool.py load my_test` switches the running sim to it. Commit the files that are worth sharing.
-   Use the short name with `igvc.launch.py course:=` after `colcon build`, or the full path without a rebuild.
+4. **Keep it:** `course_tool.py new my_test --from active` saves the running setup as
+   `courses/local/my_test.yaml` (or `--from func_stop_sign` to start from a shipped course), then
+   `course_tool.py load my_test` switches the running sim to it, and `igvc.launch.py course:=my_test` starts with it.
+   Shipped names win over yours, so pick a new name. To share a course with the team, `new ... --repo` writes it into
+   `karr_gazebo/courses/` (or move the file there) and commit it.
 5. **Reset:** `ros2 service call /course/reset std_srvs/srv/Trigger` puts everything back (knocked-over barrels,
    pedestrians), and `/course/shuffle` re-rolls the random spots.
 

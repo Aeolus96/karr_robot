@@ -5,7 +5,7 @@ pedestrians, reset on request.
     ros2 run karr_gazebo course_manager.py --ros-args -p course:=igvc2026_full -p world:=igvc_ou
 
 Parameters
-  course   name in karr_gazebo/courses (without .yaml) or a full path. Settable at run time:
+  course   name in karr_gazebo/courses or courses/local (without .yaml), or a full path. Settable at run time:
            ros2 param set /course_manager course func_stop_sign   (or: course_tool.py load func_stop_sign)
   world    Gazebo world name (the <world name="...">)
   robot    Gazebo model name of the robot (for pedestrian triggers)
@@ -21,7 +21,8 @@ trigger fires, so they can be dragged in the GUI while setting up. /course/trigg
 `all`) fires manual triggers one by one: course_tool.py go NAME.
 
 Talks to Gazebo directly through gz-transport (no bridge config needed). Course file format: courses/README.md.
-The active course path is written to ~/.ros/karr_courses/active.yaml for course_tool.py.
+Shipped courses (karr_gazebo/courses) are copied to courses/local/<name>.yaml (git-ignored) on load and the copy is
+the one watched and edited, so tracked files never change. The active course path is written to ~/.ros/karr_courses/active.yaml.
 """
 import math
 import os
@@ -138,11 +139,57 @@ class Mover:
         return self.path[k] + a * (self.path[k + 1] - self.path[k])
 
 
+STATE_DIR = os.path.join(os.path.expanduser('~'), '.ros', 'karr_courses')   # active.yaml, track meshes
+
+
+def shipped_dir():
+    return os.path.join(get_package_share_directory('karr_gazebo'), 'courses')
+
+
+def user_dir():
+    """Your courses and working copies: karr_gazebo/courses/local/ in the source tree (git-ignored, editable from the
+    host, survives container restarts). Found through the --symlink-install links; ~/.ros/karr_courses otherwise."""
+    d = shipped_dir()
+    for f in sorted(os.listdir(d)):
+        p = os.path.join(d, f)
+        if f.endswith('.yaml') and os.path.islink(p):
+            return os.path.join(os.path.dirname(os.path.realpath(p)), 'local')
+    return STATE_DIR
+
+
 def course_path(course):
-    """Course name (karr_gazebo/courses/<name>.yaml) or path -> absolute path."""
+    """Course name or path -> absolute path. Names: karr_gazebo/courses/<name>.yaml (shipped), else
+    courses/local/<name>.yaml (yours, e.g. made with course_tool.py new)."""
     if os.path.isabs(course) or course.endswith('.yaml'):
         return os.path.abspath(os.path.expanduser(course))
-    return os.path.join(get_package_share_directory('karr_gazebo'), 'courses', course + '.yaml')
+    shipped = os.path.join(shipped_dir(), course + '.yaml')
+    mine = os.path.join(user_dir(), course + '.yaml')
+    return shipped if os.path.exists(shipped) or not os.path.exists(mine) else mine
+
+
+def is_shipped(path):
+    """A course file that belongs to the repo (installed copy, or the source file the install links to)."""
+    d = shipped_dir()
+    real = os.path.realpath(path)
+    return os.path.dirname(os.path.abspath(path)) == d or any(
+        os.path.realpath(os.path.join(d, f)) == real for f in os.listdir(d) if f.endswith('.yaml'))
+
+
+def working_copy(path):
+    """Shipped courses are never edited in place (live edits and course_tool would change tracked files): copy to
+    courses/local/<name>.yaml and work on that. A previous copy that differs is kept as <name>.prev.yaml."""
+    if not is_shipped(path):
+        return path
+    d = user_dir()
+    os.makedirs(d, exist_ok=True)
+    dst = os.path.join(d, os.path.basename(path))
+    text = open(path).read()
+    if os.path.exists(dst) and open(dst).read() != text:
+        os.replace(dst, dst[:-5] + '.prev.yaml')
+    with open(dst + '.tmp', 'w') as f:
+        f.write(text)
+    os.replace(dst + '.tmp', dst)
+    return dst
 
 
 def templates_of(course):
@@ -183,7 +230,8 @@ class CourseManager(Node):
     # ---- course file ----
     def load(self, course):
         """Switch to a course file (at start, or when the `course` parameter changes)."""
-        path = course_path(course)
+        src = course_path(course)
+        path = working_copy(src)
         data = yaml.safe_load(open(path)) or {}
         if self.spawned:                                       # leave nothing of the old course behind
             for name in list(self.objects) + [n for n, _ in self.tracks]:
@@ -200,11 +248,11 @@ class CourseManager(Node):
         self.place(list(self.templates))
         self.tracks = self.build_tracks()
         self.peds = [Mover(o) for o in self.objects.values() if movable(o)]
-        active = os.path.join(os.path.expanduser('~'), '.ros', 'karr_courses')
-        os.makedirs(active, exist_ok=True)
-        with open(os.path.join(active, 'active.yaml'), 'w') as f:
-            yaml.safe_dump({'course': path, 'world': self.world}, f)
-        self.get_logger().info(f'course file {path} (watching for edits)')
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(os.path.join(STATE_DIR, 'active.yaml'), 'w') as f:
+            yaml.safe_dump({'course': path, 'source': src, 'world': self.world}, f)
+        self.get_logger().info(f'course file {path} (watching for edits)' +
+                               (f', a copy of {src}' if path != src else ''))
         if self.spawned:
             self.spawn(list(self.objects), self.tracks)
 
@@ -482,8 +530,14 @@ class CourseManager(Node):
 
 
 def main():
+    from rclpy.executors import ExternalShutdownException
     rclpy.init()
-    rclpy.spin(CourseManager())
+    try:
+        rclpy.spin(CourseManager())
+    except (KeyboardInterrupt, ExternalShutdownException):    # Ctrl+C: quiet exit
+        pass
+    finally:
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':

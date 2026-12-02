@@ -44,6 +44,18 @@ RUN if [ "${USER_GID}" != "1000" ]; then groupmod -o -g ${USER_GID} ${USERNAME};
     && mkdir -p /home/${USERNAME}/ros2_ws/src \
     && chown -R ${USER_UID}:${USER_GID} /home/${USERNAME}
 
+# Windows/WSL GPU only (WSL_MESA=1, set by dev.ps1 and by dev.sh inside WSL): Ubuntu's Mesa 25.2 leaks 50-280 MB/min
+# in Gazebo's ogre2 sensor rendering through the D3D12 driver; Mesa 26.3 from the kisak PPA doesn't (measured on a
+# laptop RTX 3070 Ti: 0 MB/min, RTF 1.00, identical camera images). Native Linux keeps Ubuntu's Mesa (NVIDIA hosts use
+# the NVIDIA GL driver anyway). amd64 only: the PPA has no arm64 builds. Own layer, so toggling it is a quick rebuild.
+ARG WSL_MESA=0
+RUN if [ "${WSL_MESA}" = 1 ] && [ "$(dpkg --print-architecture)" = amd64 ]; then \
+      apt-get update && apt-get install -y --no-install-recommends software-properties-common gpg-agent \
+      && add-apt-repository -y ppa:kisak/kisak-mesa && apt-get update \
+      && apt-get install -y --only-upgrade libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 mesa-libgallium \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 COPY ws-env.sh /usr/local/bin/ws-env
 COPY entrypoint.sh /usr/local/bin/karr-entrypoint
 RUN sed -i 's/\r$//' /usr/local/bin/ws-env /usr/local/bin/karr-entrypoint \

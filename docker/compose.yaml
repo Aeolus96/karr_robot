@@ -8,8 +8,10 @@ services:
       args:
         USER_UID: ${USER_UID:-1000}
         USER_GID: ${USER_GID:-1000}
+        WSL_MESA: ${KARR_WSL_MESA:-0}     # newer Mesa for the Windows/WSL D3D12 GPU path (see Dockerfile)
     image: karr-dev:jazzy
     container_name: karr_dev
+    init: true                          # tini as PID 1 reaps orphaned processes (gz leaves a few per run)
     stdin_open: true
     tty: true
     ipc: host

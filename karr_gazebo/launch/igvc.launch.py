@@ -58,7 +58,9 @@ def sky_world(share, site, t):
 def _setup(context):
     share = get_package_share_directory('karr_gazebo')
     course = LaunchConfiguration('course').perform(context)
-    path = course if os.path.isabs(course) else os.path.join(share, 'courses', course + '.yaml')
+    sys.path.insert(0, os.path.join(get_package_prefix('karr_gazebo'), 'lib', 'karr_gazebo'))
+    from course_manager import course_path                         # shipped name, courses/local name, or a path
+    path = course_path(course)
     c = yaml.safe_load(open(path))
     site = c.get('site', 'igvc_ou')
     st = c['start']
@@ -86,7 +88,7 @@ def generate_launch_description():
         DeclareLaunchArgument('time', default_value='',
                               description="Local time HH:MM on the site's date (default: site.yaml, 15:00)"),
         DeclareLaunchArgument('course', default_value='igvc2026_full',
-                              description='Course: a name in karr_gazebo/courses or a full path'),
+                              description='Course: a name in karr_gazebo/courses or courses/local, or a full path'),
         *[DeclareLaunchArgument(k, default_value=v) for k, v in defaults.items()],
         OpaqueFunction(function=_setup),
     ])

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Edit the running course (scenario) quickly. Works on the course file course_manager.py is using; course_manager
-applies every change to the sim within about a second (it watches the file).
+applies every change to the sim within about a second (it watches the file). For a shipped course (karr_gazebo/courses)
+that file is your copy in karr_gazebo/courses/local/<name>.yaml (git-ignored), so tracked files never change. Loading the shipped course
+again starts a fresh copy (the old one is kept as <name>.prev.yaml); to keep a setup, `new my_name --from active`.
 
     ros2 run karr_gazebo course_tool.py list                      # objects: file position, live position, moved?
     ros2 run karr_gazebo course_tool.py add barrel 12.5 -3.0      # new object (optional yaw_deg, --name)
@@ -11,7 +13,8 @@ applies every change to the sim within about a second (it watches the file).
     ros2 run karr_gazebo course_tool.py save ped                  # only these (needed for objects with motion)
     ros2 run karr_gazebo course_tool.py go ped_cross               # fire an object's manual trigger now (or `go all`)
     ros2 run karr_gazebo course_tool.py load func_stop_sign       # switch the running sim to another course
-    ros2 run karr_gazebo course_tool.py new my_test [--from func_stop_sign]   # new course file in courses/
+    ros2 run karr_gazebo course_tool.py new my_test [--from func_stop_sign | --from active]
+                                          # new course in courses/local (--repo: in courses/, to commit)
     ros2 run karr_gazebo course_tool.py types
 
 Positions: local ENU metres (e = east, n = north) from the site datum, the same as Gazebo's world x/y. yaw_deg: 0 =
@@ -115,7 +118,8 @@ def main():
     ap.add_argument('cmd', choices=['list', 'add', 'move', 'remove', 'save', 'go', 'load', 'new', 'types'])
     ap.add_argument('args', nargs='*')
     ap.add_argument('--name', help='add: object name (default <type>_<n>)')
-    ap.add_argument('--from', dest='src', help='new: copy this course (name or path)')
+    ap.add_argument('--from', dest='src', help='new: copy this course (name, path, or `active` = the running one)')
+    ap.add_argument('--repo', action='store_true', help='new: write into karr_gazebo/courses (tracked, to commit) instead of courses/local')
     ap.add_argument('--file', help='course file to edit (default: the one the running sim uses)')
     a, extra = ap.parse_known_args()
     a.args += [x for x in extra if not x.startswith('--')]          # negative numbers like -3.0
@@ -135,12 +139,13 @@ def main():
     if a.cmd == 'new':
         if not a.args:
             sys.exit('new <name> [--from course]')
-        dst = os.path.join(source_courses_dir(), a.args[0] + '.yaml')
+        from course_manager import course_path, user_dir
+        dst = os.path.join(source_courses_dir() if a.repo else user_dir(), a.args[0] + '.yaml')
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
         if os.path.exists(dst):
             sys.exit(f'{dst} exists')
         if a.src:
-            from course_manager import course_path
-            header, data = read(course_path(a.src))
+            header, data = read(active()['course'] if a.src == 'active' else course_path(a.src))
             header = [f'# {a.args[0]}: copied from {a.src}. Format: courses/README.md.']
         else:
             header, data = [f'# {a.args[0]}: describe the test here. Format: courses/README.md.'], {}
@@ -148,9 +153,9 @@ def main():
         data['name'] = a.args[0]
         data = {'name': data.pop('name'), **data}
         write(dst, header, data)
-        print(f'{dst}\nrun it:  ros2 launch karr_gazebo igvc.launch.py course:={dst}\n'
-              f'or in a running sim:  ros2 run karr_gazebo course_tool.py load {dst}\n'
-              f'(colcon build once to use the short name course:={a.args[0]})')
+        print(f'{dst}\nrun it:  ros2 launch karr_gazebo igvc.launch.py course:={a.args[0]}\n'
+              f'or in a running sim:  ros2 run karr_gazebo course_tool.py load {a.args[0]}' +
+              ('\n(colcon build once so the installed package has it)' if a.repo else ''))
         return
 
     act = active() if not a.file else {'course': os.path.abspath(a.file), 'world': 'igvc_ou'}

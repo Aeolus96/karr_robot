@@ -54,7 +54,7 @@ git clone <repo-url> karr_robot && cd karr_robot
 ./dev.sh sim          # Windows PowerShell: .\dev.ps1 sim
 ```
 
-Gazebo, rviz and a keyboard teleop window open. On macOS they show up in the browser at
+rviz (robot, lidar, camera) and a keyboard teleop window open; add `gui:=true` for the Gazebo window. On macOS they show up in the browser at
 <http://localhost:6080/vnc.html?autoconnect=1&resize=remote>.
 
 <details>
@@ -143,9 +143,21 @@ about half speed with cameras on (`cameras:=false` helps). `./dev.sh glxtest` / 
 
 After changing `KARR_GPU`/`KARR_GUI`, run `down` first so the container is recreated.
 
-**Laptops with 16 GB RAM (Windows).** Docker Desktop's VM may grow to half of Windows' RAM and keeps freed memory as
-cache. Copy [docker/wslconfig.example](docker/wslconfig.example) to `%USERPROFILE%\.wslconfig` (per user, no admin),
-quit Docker Desktop, run `wsl --shutdown`, start Docker again. The sim stack itself uses about 1.5 GB inside the VM.
+**Windows: cap Docker's memory (do this once).** Docker Desktop's VM may grow to half of Windows' RAM and keeps Linux
+file cache (image builds, apt, bags) as used memory: on a 32 GB laptop it held ~10 GB of cache, with Windows at 20–24 GB
+in use while the sim needed ~2 GB. Copy [docker/wslconfig.example](docker/wslconfig.example) to
+`%USERPROFILE%\.wslconfig` (per user, no admin; `memory=8GB` on a 16 GB laptop, `12GB` on 32 GB), quit Docker Desktop,
+run `wsl --shutdown`, start Docker again. The IGVC sim with every window open uses ~2.6 GB in the container. To free
+the cache right now without a restart:
+
+```powershell
+docker run --rm --privileged alpine sh -c "sync; echo 3 > /proc/sys/vm/drop_caches"
+```
+
+**Windows image: newer Mesa.** `dev.ps1 build` (and `dev.sh build` inside WSL) installs Mesa 26 from the kisak PPA:
+Ubuntu's Mesa 25.2 leaks 50–280 MB/min in Gazebo through the D3D12 GPU driver. Images built before this change need
+`.\dev.ps1 build` once. `glxtest` prints the Mesa version (`OpenGL version string: ... Mesa 26...`). Native Linux builds
+keep Ubuntu's Mesa.
 
 Only the `x11` mode (Linux) uses host networking. On Docker Desktop (Windows/macOS) the container is on a bridge network,
 so ROS 2 discovery with the real robot won't work from there; it's for working with the packages, rviz and sim.

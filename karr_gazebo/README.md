@@ -197,12 +197,21 @@ time. `ros2 topic echo /clock` or the Gazebo window's bottom bar shows it.
 | same | `basic.sdf` | GPU, Gazebo window, 1 ms step (old defaults) | 0.95–1.00 | ~5.5 cores, 1.4 GB |
 | same | `basic.sdf` | software rendering, everything on | ~0.5 | ~10.7 cores, sensors at half rate |
 | same | `basic.sdf` | headless (no windows) | 1.00 | ~2 cores, 0.9 GB |
+| same | `igvc_ou.sdf` | headless, Mesa 26 | 1.00 | ready 11–16 s after launch, ~1.2 GB Gazebo server, memory flat |
+| same | `igvc_ou.sdf` | Gazebo window + rviz + teleop | 0.97–1.00 | ~2.6 GB in the container |
+| same | `igvc_ou.sdf` | software rendering (no NVIDIA GPU) | ~0.1 | cameras and lidar ~1 Hz |
 | Lab RTX 5090 (WSL2, `KARR_GUI=vnc KARR_GPU=wsl`) | `igvc_ou.sdf` | everything on | 1.00 | cameras at 10 Hz, ~16 % GPU |
 | M-series MacBook (software rendering, no GPU possible) | `basic.sdf` | browser GUI | ~0.25 (~0.30 without cameras) | |
 | same | `igvc_ou.sdf` | headless | 0.4–0.8, cameras ~1 Hz | 0.55–0.75 without cameras |
 
 GPU utilisation of 15–25 % is expected: the sim is latency-bound (render, read back, publish), not GPU-bound. Without a
-GPU the three cameras are the slowest part; `cameras:=false` helps a lot.
+GPU the three cameras are the slowest part; `cameras:=false` helps a lot. **Laptops without an NVIDIA GPU** can't run
+the IGVC site with cameras in real time: use `cameras:=false`, `basic.sdf`, or run the sim on a GPU PC and connect over
+zenoh ("Sim on another PC" above; `$env:KARR_ZENOH='client'` in PowerShell).
+
+**Memory leak on Windows with Ubuntu's Mesa.** Gazebo's ogre2 sensor rendering through Mesa 25.2's D3D12 driver grows
+50–280 MB/min (IGVC ≫ basic) and runs a 16 GB laptop out of memory in ~25 min. The image built by `dev.ps1` has Mesa 26
+(no growth); rebuild an older image once. Not seen with software rendering or on other drivers.
 
 **Measure rates with a C++ subscriber.** Python (rclpy) subscribers can't keep up with several 960 × 600 image streams:
 one Python node subscribed to all three cameras and the lidar got 3–6 Hz per camera while the sim published 10 Hz, and

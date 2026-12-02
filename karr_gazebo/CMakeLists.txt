@@ -19,7 +19,7 @@ endforeach()
 add_custom_target(sites ALL DEPENDS ${site_outputs})
 
 install(DIRECTORY config launch models rviz urdf worlds courses
-  DESTINATION share/${PROJECT_NAME})
+  DESTINATION share/${PROJECT_NAME} PATTERN "local" EXCLUDE)     # courses/local: your copies (git-ignored)
 install(DIRECTORY ${GEN}/models ${GEN}/worlds
   DESTINATION share/${PROJECT_NAME})
 install(PROGRAMS scripts/course_manager.py scripts/course_tool.py scripts/set_time.py scripts/daylight.py

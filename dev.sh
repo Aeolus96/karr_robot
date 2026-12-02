@@ -38,6 +38,8 @@ case "${KARR_ZENOH:-}" in
           export ZENOH_CONFIG_OVERRIDE="${ZENOH_CONFIG_OVERRIDE:-mode=\"client\";connect/endpoints=[\"tcp/host.docker.internal:${ZENOH_PORT:-7448}\"]}" ;;
 esac
 if [[ "$(uname -s)" == Linux ]]; then export USER_UID="$(id -u)" USER_GID="$(id -g)"; fi
+# Inside WSL: build the image with the newer Mesa for the D3D12 GPU path (Dockerfile, WSL_MESA). Native Linux: stock Mesa.
+grep -qi microsoft /proc/version 2>/dev/null && export KARR_WSL_MESA="${KARR_WSL_MESA:-1}"
 
 dc() { docker compose "${files[@]}" "$@"; }
 up() {
@@ -61,7 +63,7 @@ case "$cmd" in
   sim)     up; in_ws "colcon build --symlink-install && source install/setup.bash && ros2 launch karr_gazebo sim.launch.py $*" ;;
   teleop)  up; in_ws "ros2 run teleop_twist_keyboard teleop_twist_keyboard" ;;
   test)    up; in_ws "colcon build --symlink-install && colcon test --event-handlers console_direct+ && colcon test-result --verbose" ;;
-  glxtest) up; in_ws "glxinfo -B | grep -i renderer" ;;
+  glxtest) up; in_ws "glxinfo -B | grep -i -e renderer -e OpenGL.version" ;;
   reset)   dc down -v ;;
   *)       sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac
