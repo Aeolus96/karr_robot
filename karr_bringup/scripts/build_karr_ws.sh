@@ -1,7 +1,7 @@
 #!/bin/bash
 # Create / update the ~/karr_ws underlay on the Orin (no sudo). Students' ~/ros2_ws overlays it.
 set -euo pipefail
-BRANCH=${1:-robot-hardware}
+BRANCH=${1:-jazzy}
 mkdir -p ~/karr_ws/src
 cd ~/karr_ws/src
 if [ ! -d karr_robot ]; then
