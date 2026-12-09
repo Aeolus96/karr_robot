@@ -38,8 +38,8 @@ namespace karr_control
 class DriveNode : public rclcpp::Node
 {
 public:
-  DriveNode()
-  : Node("karr_drive")
+  explicit DriveNode(const rclcpp::NodeOptions & options = rclcpp::NodeOptions())
+  : Node("karr_drive", options)
   {
     const auto mode_name = declare_parameter("steering_mode", "front");   // front | four_wheel
     const auto names = declare_parameter("modules", std::vector<std::string>{"fl", "fr", "bl", "br"});
@@ -59,7 +59,7 @@ public:
     const auto wheel_ctrl = declare_parameter("wheel_controller", "wheel_controller");
     // Real robot: wheels held at zero unless karr_safety sent drive_enable=true within enable_timeout
     require_enable_ = declare_parameter("require_drive_enable", false);
-    enable_timeout_ = declare_parameter("enable_timeout", 0.3);  // s (karr_safety publishes at 20 Hz)
+    enable_timeout_ = declare_parameter("enable_timeout", 0.5);  // s (karr_safety publishes at 20 Hz)
 
     Limits d;
     Limits lim;
@@ -308,7 +308,7 @@ private:
   CommandLimiter limiter_;
 
   bool require_enable_ = false, drive_enabled_ = false, stop_logged_ = false;
-  double enable_timeout_ = 0.3;
+  double enable_timeout_ = 0.5;
   std::optional<rclcpp::Time> last_enable_, last_stop_pub_;
   double cmd_vx_ = 0.0, cmd_wz_ = 0.0;
   std::optional<rclcpp::Time> last_cmd_, last_step_, last_js_;
@@ -331,10 +331,6 @@ private:
 
 }  // namespace karr_control
 
-int main(int argc, char ** argv)
-{
-  rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<karr_control::DriveNode>());
-  rclcpp::shutdown();
-  return 0;
-}
+// Component: load karr_control::DriveNode into a container, or run the generated `drive_node` executable
+#include "rclcpp_components/register_node_macro.hpp"
+RCLCPP_COMPONENTS_REGISTER_NODE(karr_control::DriveNode)

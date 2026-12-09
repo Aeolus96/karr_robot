@@ -2,6 +2,7 @@
 
   ros2 launch karr_bringup robot.launch.py                       # everything, motors enabled once controllers start
   ros2 launch karr_bringup robot.launch.py activate:=false       # hardware configured, motors stay disabled (feedback only)
+  ros2 launch karr_bringup robot.launch.py wheels:=false         # steering motors only, drive wheels disabled
   ros2 launch karr_bringup robot.launch.py can_interface:=can0
   ros2 launch karr_bringup robot.launch.py relay_board:=false   # bench without the relay board: no safety gate
 
@@ -14,7 +15,8 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
-from launch_ros.actions import Node
+from launch_ros.actions import ComposableNodeContainer, Node
+from launch_ros.descriptions import ComposableNode
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
@@ -22,10 +24,15 @@ from launch_ros.substitutions import FindPackageShare
 def control_nodes(context, controllers):
     """ros2_control_node + spawners. activate:=false keeps both hardware components inactive (motors disabled,
     feedback still read) and loads the command controllers inactive."""
-    activate = LaunchConfiguration('activate').perform(context).lower() in ('true', '1', 'yes')
+    def flag(name):
+        return LaunchConfiguration(name).perform(context).lower() in ('true', '1', 'yes')
+    activate, wheels = flag('activate'), flag('wheels')
+    inactive = [] if activate else ['karr_drive_hw', 'karr_steering_hw']
+    if activate and not wheels:
+        inactive = ['karr_drive_hw']   # steering only: wheels report feedback but stay disabled
     params = list(controllers)
-    if not activate:
-        params.append({'hardware_components_initial_state.inactive': ['karr_drive_hw', 'karr_steering_hw']})
+    if inactive:
+        params.append({'hardware_components_initial_state.inactive': inactive})
     cm = ['--controller-manager', '/controller_manager', '--controller-manager-timeout', '60']
     return [
         # ros2_control_node reads robot_description from robot_state_publisher's topic
@@ -34,7 +41,9 @@ def control_nodes(context, controllers):
         Node(package='controller_manager', executable='spawner', output='screen',
              arguments=['joint_state_broadcaster', '--controller-ros-args', '-r /joint_states:=/hw/joint_states'] + cm),
         Node(package='controller_manager', executable='spawner', output='screen',
-             arguments=['steering_controller', 'wheel_controller'] + cm + ([] if activate else ['--inactive'])),
+             arguments=['steering_controller'] + cm + ([] if activate else ['--inactive'])),
+        Node(package='controller_manager', executable='spawner', output='screen',
+             arguments=['wheel_controller'] + cm + ([] if activate and wheels else ['--inactive'])),
     ]
 
 
@@ -58,6 +67,8 @@ def generate_launch_description():
         DeclareLaunchArgument('can_interface', default_value='can_karr', description='SocketCAN interface (1 Mbit/s)'),
         DeclareLaunchArgument('activate', default_value='true',
                               description='false: load hardware + controllers but leave motors disabled'),
+        DeclareLaunchArgument('wheels', default_value='true',
+                              description='false: steering motors only, ODrives stay disabled (feedback only)'),
         DeclareLaunchArgument('steering_mode', default_value='front'),
         DeclareLaunchArgument('relay_board', default_value='true',
                               description='false: no micro_ros_agent and karr_safety does not require the board'),
@@ -72,12 +83,24 @@ def generate_launch_description():
         Node(package='joint_state_publisher', executable='joint_state_publisher', output='screen',
              parameters=[{'robot_description': robot_description, 'source_list': ['/hw/joint_states'], 'rate': 100}]),
 
-        Node(package='karr_control', executable='drive_node', name='karr_drive', output='screen',
-             parameters=drive_params + [{'steering_mode': LaunchConfiguration('steering_mode')}]),
+        # karr_drive + karr_safety share one process (component container, intra-process messages).
+        # karr_safety is a lifecycle node (autostart param: configures + activates itself); until active, the drive
+        # stays stopped. Inspect/drive it with `ros2 lifecycle get|set /karr_safety`.
+        ComposableNodeContainer(
+            name='karr_core', namespace='', package='rclcpp_components', executable='component_container',
+            output='screen',
+            composable_node_descriptions=[
+                ComposableNode(
+                    package='karr_safety', plugin='karr_safety::SafetySupervisor', name='karr_safety',
+                    parameters=[safety_params, {'require_relay_board': relay_board, 'autostart': True}],
+                    extra_arguments=[{'use_intra_process_comms': True}]),
+                ComposableNode(
+                    package='karr_control', plugin='karr_control::DriveNode', name='karr_drive',
+                    parameters=drive_params + [{'steering_mode': LaunchConfiguration('steering_mode')}],
+                    extra_arguments=[{'use_intra_process_comms': True}]),
+            ]),
 
-        # Safety: relay board (micro-ROS over Ethernet) -> karr_safety -> /karr_safety/drive_enable -> karr_drive
+        # Relay board (micro-ROS over Ethernet, UDP 8888) -> /relay_board/* topics for karr_safety
         Node(package='micro_ros_agent', executable='micro_ros_agent', name='micro_ros_agent', output='screen',
              arguments=['udp4', '--port', '8888'], condition=IfCondition(relay_board)),
-        Node(package='karr_safety', executable='safety_supervisor', name='karr_safety', output='screen',
-             parameters=[safety_params, {'require_relay_board': relay_board}]),
     ])

@@ -64,16 +64,22 @@ actuator disabled:
 K.A.R.R.: the RobStride output is the steering axle (1:1), so `gear 1.0`. (In MIT mode the actuator range is ±4π
 rad, so any gear up to 4.3 would still cover the ±165° travel.)
 
-## 4. Zero = wheel straight ahead
+## 4. Zero = wheel straight ahead (repeat whenever the steering needs re-centring)
 
-1. Disabled. Set the wheel straight ahead: a straightedge across both front tyres, or a string line from the rear
-   wheel. Front-to-back toe matters more than the absolute angle.
-2. `$T --id 14 zero`. It prints before/after; after should read about 0.000.
-3. `watch` and move the wheel ±30° by hand: the reading should track and come back to ~0 when straight.
-4. Repeat for id 11.
+Stop the ROS stack first, then:
 
-Then leave `offset 0.0` in the xacro. (If you'd rather keep a factory zero, put the straight-ahead reading in
-`offset` instead, in steering radians with the sign of step 2.)
+```bash
+ros2 run karr_hardware robstride_tool.py --id 14 --id 11 center
+```
+
+Both motors are disabled and their angles update live. Turn each wheel straight ahead by hand (a straightedge across
+both front tyres, or a string line from the rear wheel; toe matters more than the absolute angle), press Enter, and
+both zeros are set at once. `q` + Enter cancels without changing anything.
+
+Leave `offset 0.0` in the xacro. (To keep a motor's factory zero instead, put its straight-ahead reading in
+`offset`, in steering radians with the sign of step 2.)
+
+First zero: 2026-12-09, by eye.
 
 ## 5. Does the zero survive a power cycle? (do this before trusting it)
 

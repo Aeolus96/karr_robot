@@ -84,5 +84,5 @@ Protocol encoding is unit tested (`colcon test --packages-select karr_hardware`)
 
 | Tool | What |
 |---|---|
-| `tools/robstride_tool.py` | RobStride info, watch, read/write params, zero, save, jog (see docs/robstride_setup.md) |
+| `tools/robstride_tool.py` | RobStride info, watch, read/write params, steering centring (`center`), zero, save, jog (see docs/robstride_setup.md) |
 | `tools/fake_can_devices.py` | Fake ODrives + RobStrides for testing on a vcan |

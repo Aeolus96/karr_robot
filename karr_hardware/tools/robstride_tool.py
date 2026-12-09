@@ -13,6 +13,8 @@ Commands (only `jog` moves the motor; everything else leaves it disabled):
   save                 store RAM parameters to flash
   jog TARGET_RAD       MIT-mode move to TARGET (actuator rad) at --speed rad/s with --kp/--kd, then hold --hold s
   stop                 disable (and clear faults with --clear)
+  center               steering centring for one or more motors (--id 14 --id 11): live angles while disabled,
+                       line the wheels up straight by hand, Enter sets the zero on all of them
 
 Stop ROS (ros2_control) first: only one program should talk to a motor at a time.
 """
@@ -133,26 +135,58 @@ def show(fb):
           f"faults {', '.join(faults)}")
 
 
+def center(bus, ids):
+    """Live angles of all motors (disabled); Enter zeroes them all at the current position."""
+    import select
+    motors = [Motor(bus, i) for i in ids]
+    for mm in motors:
+        if mm.stop() is None:
+            sys.exit(f'No reply from id {mm.id}')
+    print('Motors disabled. Turn each wheel straight ahead by hand (straightedge across the tyres helps).')
+    print('Enter = set zero on all, q + Enter = cancel.')
+    while True:
+        line = '  '.join(f'id {mm.id}: {math.degrees(fb["pos"]):+7.2f} deg' if (fb := mm.ping()) else f'id {mm.id}: ---'
+                         for mm in motors)
+        print('\r  ' + line + '   ', end='', flush=True)
+        if select.select([sys.stdin], [], [], 0.1)[0]:
+            if sys.stdin.readline().strip().lower().startswith('q'):
+                print('\ncancelled, nothing changed')
+                return
+            break
+    print()
+    for mm in motors:
+        before = mm.ping()
+        mm.zero()
+        time.sleep(0.05)
+        after = mm.ping()
+        print(f'  id {mm.id}: {math.degrees(before["pos"]):+.2f} deg -> {math.degrees(after["pos"]):+.2f} deg')
+    print('Zero set. Check: power-cycle the motors later and run `info`: mech_pos should still read ~0 here.')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--bus', default='socketcan', choices=['socketcan', 'slcan'])
     ap.add_argument('--channel', default='can_karr')
-    ap.add_argument('--id', type=int, required=True)
+    ap.add_argument('--id', type=int, action='append', required=True, help='repeat for several motors (center)')
     ap.add_argument('--speed', type=float, default=0.5, help='jog: rad/s (actuator side)')
     ap.add_argument('--kp', type=float, default=20.0, help='jog: Nm/rad')
     ap.add_argument('--kd', type=float, default=1.0, help='jog: Nm s/rad')
     ap.add_argument('--hold', type=float, default=1.0, help='jog: seconds to hold at the target before disabling')
     ap.add_argument('--limit', type=float, default=math.radians(170), help='jog: refuse targets beyond +-this (rad)')
     ap.add_argument('--clear', action='store_true', help='stop: also clear faults')
-    ap.add_argument('cmd', choices=['info', 'watch', 'read', 'write', 'zero', 'save', 'jog', 'stop'])
+    ap.add_argument('cmd', choices=['info', 'watch', 'read', 'write', 'zero', 'save', 'jog', 'stop', 'center'])
     ap.add_argument('args', nargs='*')
     a = ap.parse_args()
 
     bus = can.Bus(interface=a.bus, channel=a.channel, bitrate=1000000) if a.bus == 'slcan' else \
         can.Bus(interface='socketcan', channel=a.channel)
-    m = Motor(bus, a.id)
+    if a.cmd != 'center' and len(a.id) != 1:
+        sys.exit(f'{a.cmd} takes exactly one --id')
+    m = Motor(bus, a.id[0])
     try:
-        if a.cmd == 'info':
+        if a.cmd == 'center':
+            center(bus, a.id)
+        elif a.cmd == 'info':
             show(m.ping())
             for n in ['run_mode', 'mech_pos', 'vbus', 'limit_torque', 'limit_cur', 'limit_spd', 'loc_kp', 'can_timeout']:
                 v = m.read(n)
