@@ -1,0 +1,8 @@
+<library path="karr_hardware">
+  <class name="karr_hardware/ODriveSystem" type="karr_hardware::ODriveSystem" base_class_type="hardware_interface::SystemInterface">
+    <description>ODrive S1/Pro (fw 0.6.x) drive wheels over SocketCAN, velocity command.</description>
+  </class>
+  <class name="karr_hardware/RobstrideSystem" type="karr_hardware::RobstrideSystem" base_class_type="hardware_interface::SystemInterface">
+    <description>RobStride 02 steering actuators over SocketCAN (private protocol, MIT mode), position command.</description>
+  </class>
+</library>

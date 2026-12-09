@@ -1,0 +1,4 @@
+# Real robot overrides on top of karr_control/config/drive.yaml (loaded after it).
+karr_drive:
+  ros__parameters:
+    steered_modules: [fl, fr]  # front steering motors only; four_wheel mode refuses to start

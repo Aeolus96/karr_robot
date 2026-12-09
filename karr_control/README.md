@@ -17,8 +17,8 @@ joint_states ─► │ odometry (least squares over all 4 wheels)              
                 └─────────────────────────────────────────────────────────────┘
 ```
 
-On the real robot the two command topics will go to a small adapter for the ODrive S1 (drive) and Robstride 02
-(steering) CAN packages instead of ros2_control; `karr_drive` stays the same.
+On the real robot the same controllers run on `karr_hardware` (ODrive S1 drive, RobStride 02 steering over CAN)
+instead of Gazebo; `karr_drive` stays the same. Start it with `ros2 launch karr_bringup robot.launch.py`.
 
 ## Steering modes
 
@@ -37,10 +37,9 @@ path.
 In `front` mode the robot pivots about the rear axle, so `base_link` (the robot centre) slides slightly sideways in
 turns (`wz × 0.356 m`). The odometry reports that honestly.
 
-**This year's hardware has two steering motors (front only).** For the real robot, set `steered_modules: [fl, fr]` in
-`drive.yaml` and list only `fl_steering, fr_steering` in `controllers.yaml` and in the `karr_ros2_control` xacro macro
-(`steered_modules="fl fr"`). `four_wheel` then refuses to start. When the rear motors arrive, put them back in all three
-places; nothing in the description or sim changes. The sim always has all four.
+**This year's hardware has two steering motors (front only).** `karr_bringup` handles it: its config overrides set
+`steered_modules: [fl, fr]` and only `fl_steering, fr_steering` in the steering controller, and its xacro has only the
+front RobStrides. `four_wheel` then refuses to start. The sim always has all four.
 
 How the commands are computed is in [kinematics.hpp](include/karr_control/kinematics.hpp) /
 [kinematics.cpp](src/kinematics.cpp) (no ROS, unit tested in `test/`).
@@ -110,7 +109,7 @@ Things this package doesn't do yet, roughly in order of usefulness for the real 
 | `test/` | gtest unit tests for the core: `colcon test --packages-select karr_control` (or `./dev.sh test`) |
 | `config/drive.yaml` | `karr_drive` parameters: steering mode, module geometry, wheel radius, safety limits, timeouts, frames |
 | `config/controllers.yaml` | ros2_control: joint_state_broadcaster, steering (position) and wheel (velocity) group controllers |
-| `urdf/karr_ros2_control.xacro` | `<ros2_control>` block; the robot xacro picks the hardware plugin (Gazebo or CAN) |
+| `urdf/karr_ros2_control.xacro` | `<ros2_control>` block for the sim (Gazebo plugin). The robot's is in `karr_hardware` |
 | `launch/control.launch.py` | Spawns the controllers and starts `karr_drive` |
 | `launch/teleop.launch.py` | `teleop_twist_keyboard` on `/cmd_vel` |
 

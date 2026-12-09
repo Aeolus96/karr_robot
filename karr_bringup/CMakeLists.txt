@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(karr_bringup NONE)
+find_package(ament_cmake REQUIRED)
+install(DIRECTORY config launch urdf systemd DESTINATION share/${PROJECT_NAME})
+install(PROGRAMS scripts/setup_orin_sudo.sh scripts/build_karr_ws.sh DESTINATION lib/${PROJECT_NAME})
+ament_package()

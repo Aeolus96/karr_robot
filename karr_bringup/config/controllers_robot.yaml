@@ -1,0 +1,9 @@
+# Real robot overrides on top of karr_control/config/controllers.yaml (loaded after it).
+# This year: front steering motors only. When the rear RobStrides arrive, delete the steering_controller block here.
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz. Each ODrive sends heartbeat + encoder at 100 Hz (encoder_msg_rate_ms = 10)
+
+steering_controller:
+  ros__parameters:
+    joints: [fl_steering, fr_steering]

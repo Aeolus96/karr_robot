@@ -1,0 +1,141 @@
+# RobStride 02 steering setup over CAN only
+
+Step-by-step zero, direction, gearing and limits for the two front steering actuators, with no Windows GUI.
+Everything runs on the Orin with `tools/robstride_tool.py` (python-can). Today it talks to the CANable2 on slcan
+firmware; add `--bus socketcan --channel can_karr` once the SocketCAN interface exists.
+
+| | FL | FR |
+|---|---|---|
+| CAN id | 14 | 11 |
+| Host id | 0xFD (253) | 0xFD |
+| Joint | `fl_steering` | `fr_steering` |
+
+Ground rules:
+
+- Stop ROS first (`ros2_control_node` / `robot.launch.py`). One program per motor.
+- Only `jog` enables the motor. `info`, `watch`, `read`, `write`, `zero`, `save`, `stop` leave it disabled.
+- Do steps 1 to 4 with the actuator **off the steering linkage** if you can (it isn't attached yet: good time).
+- Angles below are **actuator output** radians unless they say "steering".
+
+```bash
+T="$HOME/.venvs/can/bin/python $HOME/karr_ws/src/karr_robot/karr_hardware/tools/robstride_tool.py"
+```
+
+## 1. Check both actuators answer
+
+```bash
+$T --id 11 info
+$T --id 14 info
+```
+
+Expect `mode reset (disabled)`, `faults none`, `run_mode 0`, `vbus` about 46 V. Checked 2026-12-09: both answer,
+`limit_torque 17`, `limit_cur 27`, `limit_spd 20`, `can_timeout 0` (no watchdog), positions not zeroed
+(11 at +114°, 14 at +146°).
+
+`faults uncalibrated` means the motor's own encoder calibration is missing; that needs RobStride's calibration
+command or GUI, not this guide.
+
+## 2. Direction: which way is positive?
+
+The robot convention (REP-103) is **steering positive = wheel turns left (counter-clockwise seen from above)**.
+
+```bash
+$T --id 14 watch      # Ctrl-C to stop
+```
+
+Turn the output (or the wheel, once attached) a little counter-clockwise seen from above.
+
+- Number goes up: `direction 1` for that joint.
+- Number goes down: `direction -1`.
+
+The two sides can differ if the actuators are mounted mirrored. Record it in
+`karr_hardware/urdf/karr_hardware.ros2_control.xacro` (`steers` property).
+
+## 3. Gear ratio between actuator and steering axis
+
+Skip if the actuator drives the steering axis directly (`gear 1.0`). Otherwise, with the linkage attached and the
+actuator disabled:
+
+1. `watch`, note the reading A with the wheel straight.
+2. Turn the wheel exactly 90° (square against the frame), note B.
+3. `gear = |B - A| / 1.5708`.
+
+Limit: in MIT mode the actuator position range is ±4π rad (±720°). The steering hard stop is ±165°, so the whole
+travel fits only if `gear ≤ 4.3`. Above that, tell me: the driver would need the CSP position mode instead.
+
+## 4. Zero = wheel straight ahead
+
+1. Disabled. Set the wheel straight ahead: a straightedge across both front tyres, or a string line from the rear
+   wheel. Front-to-back toe matters more than the absolute angle.
+2. `$T --id 14 zero`. It prints before/after; after should read about 0.000.
+3. `watch` and move the wheel ±30° by hand: the reading should track and come back to ~0 when straight.
+4. Repeat for id 11.
+
+Then leave `offset 0.0` in the xacro. (If you'd rather keep a factory zero, put the straight-ahead reading in
+`offset` instead, in steering radians with the sign of step 2.)
+
+## 5. Does the zero survive a power cycle? (do this before trusting it)
+
+1. Turn the wheel to about +45° steering, `watch`, note the reading.
+2. Cut motor power (bus off at the PSU), wait 5 s, power on.
+3. `info`: is `mech_pos` the same as before?
+
+Three possible results:
+
+- **Same value:** zero and multi-turn position persist. Done.
+- **Close to 0 after zero, but a different value after the move-and-cycle:** the actuator only knows its position
+  within one motor turn. Then the robot needs homing at start-up (drive gently to one hard stop, take the known angle).
+  Tell me and I'll add it to the driver.
+- **Zero lost (reads the old factory value):** run `$T --id 14 save` after step 4 and repeat step 5.
+
+`save` writes **all** current RAM parameters to flash, so only run it when nothing else was changed by accident
+(`info` first).
+
+## 6. First move (motor enabled: ask before you run this)
+
+With the actuator free or the wheels off the ground:
+
+```bash
+$T --id 14 --kp 10 --kd 0.5 --speed 0.3 jog 0.2     # +0.2 rad, slow and soft
+$T --id 14 --kp 10 --kd 0.5 --speed 0.3 jog 0.0
+```
+
+`jog` sets a 0.5 s CAN watchdog on the motor, slews the target at `--speed`, holds for `--hold` seconds, then
+disables. It refuses targets beyond ±170° (`--limit`). Check that +0.2 turns the wheel **left**. Raise `--kp`
+(stiffer) only once it moves the right way; the steering joint will start at `kp 30`, `kd 1.0`.
+
+## 7. Limits
+
+There are no position limits inside the actuator in this protocol. The layers are:
+
+| Layer | Where | Value |
+|---|---|---|
+| Hard stop | mechanical | ±165° steering (wiring) |
+| Activation check | `RobstrideSystem` refuses to enable if the wheel reads outside the command range + 0.05 rad | |
+| Command range | xacro `command_interface` min/max, clamped every cycle | ±90° steering |
+| Kinematics | `karr_drive` flips the wheel and reverses past 90° | |
+| Slew rate | xacro `max_velocity` | 1.5 rad/s steering |
+| Stiffness | xacro `kp` / `kd` (actuator side) | 30 / 1.0 |
+| Watchdog | xacro `can_timeout_ms`, written to param 0x7028 on enable | 200 ms |
+
+Optional: lower `limit_cur` (0x7018, A) so a jammed wheel can't push hard. It applies to the actuator's own
+current loop:
+
+```bash
+$T --id 14 write limit_cur 10      # RAM; add `save` to keep it
+```
+
+## Reference: what the tool sends
+
+29-bit id = type << 24 | area << 8 | motor id. Area is the host id (0xFD) except MIT frames, where it carries the
+torque feed-forward.
+
+| Type | Frame | Data |
+|---|---|---|
+| 1 | MIT control | pos, vel, kp, kd as big-endian u16 over ±4π, ±44, 0..500, 0..5 |
+| 2 | feedback (from motor) | pos, vel, torque u16 + temp ×10; id bits 16-21 faults, 22-23 mode |
+| 3 | enable | zeros |
+| 4 | stop | byte 0 = 1 clears faults |
+| 6 | set zero | byte 0 = 1 |
+| 17 / 18 | read / write parameter | index LE in bytes 0-1, value LE in bytes 4-7 |
+| 22 | save to flash | 01 02 … 08 |

@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!-- ros2_control joints of K.A.R.R. Include from a robot xacro and pick the hardware plugin:
        sim:   gz_ros2_control/GazeboSimSystem
-       robot: the CAN hardware interface (not written yet)
+       robot: not this macro, see karr_hardware/urdf/karr_hardware.ros2_control.xacro
      steered_modules: modules that have a steering motor (must match controllers.yaml / drive.yaml). -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:macro name="karr_ros2_control" params="plugin steered_modules:='fl fr bl br'">

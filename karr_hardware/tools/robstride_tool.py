@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""RobStride 02 setup over CAN only (no Windows GUI). Private protocol, host id 0xFD, 1 Mbit/s.
+
+Works on the CANable2 today (slcan) and on SocketCAN later:
+  robstride_tool.py --id 11 info                                  # default: slcan on /dev/ttyACM0
+  robstride_tool.py --bus socketcan --channel can_karr --id 11 info
+
+Commands (only `jog` moves the motor; everything else leaves it disabled):
+  info                 ping + key parameters (mode, faults, position, bus voltage, limits)
+  watch                print position at 10 Hz while disabled: turn the output by hand to check sign and range
+  read NAME|0xIDX      read one parameter
+  write NAME VALUE     write one parameter to RAM (lost at power-off unless you `save`)
+  zero                 make the current position the mechanical zero (motor disabled)
+  save                 store RAM parameters to flash
+  jog TARGET_RAD       MIT-mode move to TARGET (actuator rad) at --speed rad/s with --kp/--kd, then hold --hold s
+  stop                 disable (and clear faults with --clear)
+
+Stop ROS (ros2_control) first: only one program should talk to a motor at a time.
+"""
+import argparse
+import math
+import struct
+import sys
+import time
+
+import can
+
+HOST = 0xFD
+P_MAX, V_MAX, T_MAX, KP_MAX, KD_MAX = 4 * math.pi, 44.0, 17.0, 500.0, 5.0  # RS02
+FAULTS = ['undervoltage', 'overcurrent', 'overtemp', 'encoder', 'hall', 'uncalibrated']
+MODES = {0: 'reset (disabled)', 1: 'calibration', 2: 'run (enabled)'}
+# name: (index, type). 'f' float32, 'B' uint8, 'I' uint32
+PARAMS = {
+    'run_mode': (0x7005, 'B'),      # 0 MIT/operation, 1 PP position, 2 speed, 3 current, 5 CSP position (fw dependent)
+    'iq_ref': (0x7006, 'f'),
+    'spd_ref': (0x700A, 'f'),
+    'limit_torque': (0x700B, 'f'),  # Nm
+    'cur_kp': (0x7010, 'f'),
+    'cur_ki': (0x7011, 'f'),
+    'loc_ref': (0x7016, 'f'),       # rad, position target in position modes
+    'limit_spd': (0x7017, 'f'),     # rad/s, CSP speed limit
+    'limit_cur': (0x7018, 'f'),     # A
+    'mech_pos': (0x7019, 'f'),      # rad, output side
+    'iqf': (0x701A, 'f'),
+    'mech_vel': (0x701B, 'f'),
+    'vbus': (0x701C, 'f'),
+    'loc_kp': (0x701E, 'f'),
+    'spd_kp': (0x701F, 'f'),
+    'spd_ki': (0x7020, 'f'),
+    'can_timeout': (0x7028, 'I'),   # 20 kHz ticks, 20000 = 1 s, 0 = off
+}
+
+
+def u16(x, lo, hi):
+    x = min(max(x, lo), hi)
+    return int((x - lo) * 65535.0 / (hi - lo) + 0.5)
+
+
+def f16(u, lo, hi):
+    return lo + (hi - lo) * u / 65535.0
+
+
+class Motor:
+    def __init__(self, bus, motor_id):
+        self.bus, self.id = bus, motor_id
+
+    def _send(self, typ, data=b'\x00' * 8, area2=HOST):
+        self.bus.send(can.Message(arbitration_id=(typ << 24) | (area2 << 8) | self.id, data=data, is_extended_id=True))
+
+    def _wait(self, typ, timeout=0.3):
+        end = time.time() + timeout
+        while time.time() < end:
+            m = self.bus.recv(0.02)
+            if m is None or not m.is_extended_id:
+                continue
+            aid = m.arbitration_id
+            if aid >> 24 == typ and ((aid >> 8) & 0xFF) == self.id:
+                return m
+            if aid >> 24 == 21 and ((aid >> 8) & 0xFF) == self.id:
+                print(f'  fault frame: {bytes(m.data).hex()}')
+        return None
+
+    def feedback(self, typ, data=b'\x00' * 8, area2=HOST):
+        self._send(typ, data, area2)
+        m = self._wait(2)
+        if m is None:
+            return None
+        aid = m.arbitration_id
+        p, v, t, temp = struct.unpack('>HHHH', m.data)
+        return dict(pos=f16(p, -P_MAX, P_MAX), vel=f16(v, -V_MAX, V_MAX), torque=f16(t, -T_MAX, T_MAX),
+                    temp=temp / 10.0, fault=(aid >> 16) & 0x3F, mode=(aid >> 22) & 0x3)
+
+    def ping(self):
+        return self.feedback(4, bytes(8))  # stop frame: harmless, always answered with feedback
+
+    def stop(self, clear=False):
+        return self.feedback(4, bytes([1 if clear else 0]) + bytes(7))
+
+    def enable(self):
+        return self.feedback(3)
+
+    def read(self, name):
+        idx, fmt = PARAMS[name] if name in PARAMS else (int(name, 0), 'f')
+        self._send(17, struct.pack('<HH', idx, 0) + bytes(4))
+        m = self._wait(17)
+        if m is None:
+            return None
+        raw = bytes(m.data[4:8])
+        return raw[0] if fmt == 'B' else struct.unpack('<' + fmt, raw)[0]
+
+    def write(self, name, value):
+        idx, fmt = PARAMS[name] if name in PARAMS else (int(name, 0), 'f')
+        val = struct.pack('<B', int(value)) + bytes(3) if fmt == 'B' else struct.pack('<' + fmt, type(1 if fmt == 'I' else 1.0)(value))
+        return self.feedback(18, struct.pack('<HH', idx, 0) + val)
+
+    def zero(self):
+        return self.feedback(6, bytes([1]) + bytes(7))
+
+    def save(self):
+        return self.feedback(22, bytes(range(1, 9)))
+
+    def mit(self, pos, vel, kp, kd, torque=0.0):
+        data = struct.pack('>HHHH', u16(pos, -P_MAX, P_MAX), u16(vel, -V_MAX, V_MAX), u16(kp, 0, KP_MAX), u16(kd, 0, KD_MAX))
+        return self.feedback(1, data, area2=u16(torque, -T_MAX, T_MAX))
+
+
+def show(fb):
+    if fb is None:
+        print('  no reply')
+        return
+    faults = [n for i, n in enumerate(FAULTS) if fb['fault'] >> i & 1] or ['none']
+    print(f"  pos {fb['pos']:+.4f} rad ({math.degrees(fb['pos']):+.2f} deg)  vel {fb['vel']:+.3f} rad/s  "
+          f"torque {fb['torque']:+.2f} Nm  temp {fb['temp']:.1f} C  mode {MODES.get(fb['mode'], fb['mode'])}  "
+          f"faults {', '.join(faults)}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--bus', default='slcan', choices=['slcan', 'socketcan'])
+    ap.add_argument('--channel', default='/dev/ttyACM0')
+    ap.add_argument('--id', type=int, required=True)
+    ap.add_argument('--speed', type=float, default=0.5, help='jog: rad/s (actuator side)')
+    ap.add_argument('--kp', type=float, default=20.0, help='jog: Nm/rad')
+    ap.add_argument('--kd', type=float, default=1.0, help='jog: Nm s/rad')
+    ap.add_argument('--hold', type=float, default=1.0, help='jog: seconds to hold at the target before disabling')
+    ap.add_argument('--limit', type=float, default=math.radians(170), help='jog: refuse targets beyond +-this (rad)')
+    ap.add_argument('--clear', action='store_true', help='stop: also clear faults')
+    ap.add_argument('cmd', choices=['info', 'watch', 'read', 'write', 'zero', 'save', 'jog', 'stop'])
+    ap.add_argument('args', nargs='*')
+    a = ap.parse_args()
+
+    bus = can.Bus(interface=a.bus, channel=a.channel, bitrate=1000000) if a.bus == 'slcan' else \
+        can.Bus(interface='socketcan', channel=a.channel)
+    m = Motor(bus, a.id)
+    try:
+        if a.cmd == 'info':
+            show(m.ping())
+            for n in ['run_mode', 'mech_pos', 'vbus', 'limit_torque', 'limit_cur', 'limit_spd', 'loc_kp', 'can_timeout']:
+                v = m.read(n)
+                print(f'  {n:13s} {v if v is not None else "no reply"}')
+        elif a.cmd == 'watch':
+            print('Ctrl-C to stop. Motor stays disabled; turn the output by hand.')
+            while True:
+                fb = m.ping()
+                if fb:
+                    print(f"\r  {fb['pos']:+.4f} rad  {math.degrees(fb['pos']):+8.2f} deg   ", end='', flush=True)
+                time.sleep(0.1)
+        elif a.cmd == 'read':
+            print(f'  {a.args[0]} = {m.read(a.args[0])}')
+        elif a.cmd == 'write':
+            show(m.write(a.args[0], float(a.args[1])))
+            print(f'  readback {a.args[0]} = {m.read(a.args[0])}  (RAM only until `save`)')
+        elif a.cmd == 'zero':
+            fb = m.ping()
+            if fb and fb['mode'] == 2:
+                sys.exit('Motor is enabled. Run `stop` first.')
+            print('before:'), show(fb)
+            m.zero()
+            time.sleep(0.1)
+            print('after:'), show(m.ping())
+        elif a.cmd == 'save':
+            show(m.save())
+            print('  saved to flash')
+        elif a.cmd == 'stop':
+            show(m.stop(a.clear))
+        elif a.cmd == 'jog':
+            target = float(a.args[0])
+            if abs(target) > a.limit:
+                sys.exit(f'Target {target:.3f} rad is beyond --limit {a.limit:.3f} rad')
+            fb = m.stop(clear=True)
+            if fb is None:
+                sys.exit('No reply')
+            m.write('run_mode', 0)
+            m.write('can_timeout', 20000 * 0.5)  # motor stops by itself 0.5 s after this script dies
+            pos = fb['pos']
+            fb = m.enable()
+            show(fb)
+            dt, t_end = 0.01, None
+            try:
+                while True:
+                    step = max(-a.speed * dt, min(a.speed * dt, target - pos))
+                    pos += step
+                    fb = m.mit(pos, step / dt, a.kp, a.kd)
+                    if fb and fb['fault']:
+                        show(fb)
+                        break
+                    if abs(target - pos) < 1e-6:
+                        t_end = t_end or time.time() + a.hold
+                        if time.time() > t_end:
+                            break
+                    time.sleep(dt)
+            finally:
+                print('final:'), show(m.stop())
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if a.cmd == 'jog':
+            m.stop()
+        bus.shutdown()
+
+
+if __name__ == '__main__':
+    main()

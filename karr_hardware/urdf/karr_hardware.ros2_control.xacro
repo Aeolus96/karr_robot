@@ -1,0 +1,79 @@
+<?xml version="1.0"?>
+<!-- Real-robot ros2_control blocks for K.A.R.R. Same joint names and interfaces as karr_control's sim macro
+     (karr_ros2_control.xacro), so controllers.yaml and karr_drive are identical in sim and on the robot.
+
+     Two hardware components share one SocketCAN bus (default "can_karr", 1 Mbit/s):
+       karr_drive_hw     karr_hardware/ODriveSystem     ODrive S1, CANSimple ids 1-4, wheel velocity (rad/s)
+       karr_steering_hw  karr_hardware/RobstrideSystem  RobStride 02, ids 11/14, steering position (rad)
+
+     Values marked CHECK need confirming on the robot (see karr_hardware/README.md). -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="karr_hardware_ros2_control" params="can_interface:=can_karr steered_modules:='fl fr'">
+
+    <!-- Drive: ODrive node ids (user's clockwise loop). direction -1 if +rad/s on that wheel spins it backwards. -->
+    <xacro:property name="wheels" value="${dict(fl=dict(node=4, dir=1), fr=dict(node=1, dir=-1),
+                                                bl=dict(node=3, dir=1), br=dict(node=2, dir=-1))}"/>  <!-- CHECK dir -->
+    <!-- Steering: RobStride ids. gear_ratio = actuator rad per steering rad (external gearing). offset = steering
+         angle when the actuator reads 0; 0 if you set the actuator zero with the wheel straight ahead. -->
+    <xacro:property name="steers" value="${dict(fl=dict(id=14, dir=1, gear=1.0, offset=0.0),
+                                                fr=dict(id=11, dir=1, gear=1.0, offset=0.0))}"/>  <!-- CHECK dir, gear -->
+
+    <ros2_control name="karr_drive_hw" type="system">
+      <hardware>
+        <plugin>karr_hardware/ODriveSystem</plugin>
+        <param name="can_interface">${can_interface}</param>
+        <param name="feedback_timeout_ms">200</param>
+        <param name="input_mode">passthrough</param>  <!-- karr_drive already limits acceleration -->
+      </hardware>
+      <xacro:macro name="wheel" params="m">
+        <joint name="${m}_wheel">
+          <param name="node_id">${wheels[m]['node']}</param>
+          <param name="direction">${wheels[m]['dir']}</param>
+          <command_interface name="velocity">
+            <param name="min">-21.9</param>
+            <param name="max">21.9</param>
+          </command_interface>
+          <state_interface name="position"/>
+          <state_interface name="velocity"/>
+          <state_interface name="effort"/>
+        </joint>
+      </xacro:macro>
+      <xacro:wheel m="fl"/>
+      <xacro:wheel m="fr"/>
+      <xacro:wheel m="bl"/>
+      <xacro:wheel m="br"/>
+    </ros2_control>
+
+    <ros2_control name="karr_steering_hw" type="system">
+      <hardware>
+        <plugin>karr_hardware/RobstrideSystem</plugin>
+        <param name="can_interface">${can_interface}</param>
+        <param name="host_id">253</param>
+        <param name="feedback_timeout_ms">200</param>
+        <param name="can_timeout_ms">200</param>  <!-- actuator stops on its own after this long without frames -->
+      </hardware>
+      <xacro:macro name="steer" params="m">
+        <xacro:if value="${m in steered_modules.split()}">
+          <joint name="${m}_steering">
+            <param name="can_id">${steers[m]['id']}</param>
+            <param name="direction">${steers[m]['dir']}</param>
+            <param name="gear_ratio">${steers[m]['gear']}</param>
+            <param name="offset">${steers[m]['offset']}</param>
+            <param name="kp">30.0</param>           <!-- start soft, raise on the robot -->
+            <param name="kd">1.0</param>
+            <param name="max_velocity">1.5</param>  <!-- rad/s at the steering axis -->
+            <command_interface name="position">
+              <param name="min">-1.5708</param>
+              <param name="max">1.5708</param>
+            </command_interface>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+            <state_interface name="effort"/>
+          </joint>
+        </xacro:if>
+      </xacro:macro>
+      <xacro:steer m="fl"/>
+      <xacro:steer m="fr"/>
+    </ros2_control>
+  </xacro:macro>
+</robot>

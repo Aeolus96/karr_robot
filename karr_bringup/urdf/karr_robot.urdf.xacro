@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- K.A.R.R. real robot: the generated karr_description URDF + the CAN ros2_control blocks.
+     The sim equivalent is karr_gazebo/urdf/karr_sim.urdf.xacro. -->
+<robot name="karr" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="can_interface" default="can_karr"/>
+  <xacro:include filename="$(find karr_description)/urdf/karr.urdf"/>
+  <xacro:include filename="$(find karr_hardware)/urdf/karr_hardware.ros2_control.xacro"/>
+  <xacro:karr_hardware_ros2_control can_interface="$(arg can_interface)" steered_modules="fl fr"/>
+</robot>
