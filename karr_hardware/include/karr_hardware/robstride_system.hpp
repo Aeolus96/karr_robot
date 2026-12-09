@@ -42,6 +42,11 @@ private:
     double direction{1.0};
     double gear_ratio{1.0};   // actuator output rad per joint rad (external gearing after the RS02)
     double offset{0.0};       // joint angle (rad) when the actuator reads 0 (its mechanical zero)
+    // The RS02 output encoder is absolute over ONE turn only: after power-up it reports [0, 2pi) and forgets
+    // whole turns (tested 2026-12-09). While disabled we re-pick the whole-turn offset so the reading lands in
+    // [-pi, pi); steering travel (hard stops ~±165 deg) never leaves that window. Frozen while enabled.
+    bool single_turn{true};
+    double turn_offset{0.0};  // actuator rad, multiple of 2pi, subtracted from raw feedback
     double kp{30.0}, kd{1.0}; // MIT gains, actuator side (Nm/rad, Nm s/rad)
     double max_velocity{1.5}; // joint rad/s: how fast the target may move
     double pos_min{-1.0}, pos_max{1.0};
@@ -53,8 +58,14 @@ private:
     bool seen{false};
   };
 
-  double to_joint(const Motor & m, double motor) const { return m.offset + m.direction * motor / m.gear_ratio; }
-  double to_motor(const Motor & m, double joint) const { return m.direction * m.gear_ratio * (joint - m.offset); }
+  double to_joint(const Motor & m, double motor) const
+  {
+    return m.offset + m.direction * (motor - m.turn_offset) / m.gear_ratio;
+  }
+  double to_motor(const Motor & m, double joint) const
+  {
+    return m.turn_offset + m.direction * m.gear_ratio * (joint - m.offset);
+  }
   void drain();
   bool wait_for(const std::function<bool(const Motor &)> & pred, std::chrono::milliseconds timeout);
   void stop_all();

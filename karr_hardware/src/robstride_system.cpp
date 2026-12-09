@@ -47,6 +47,7 @@ RobstrideSystem::CallbackReturn RobstrideSystem::on_init(const hi::HardwareCompo
     m.direction = std::stod(param(j.parameters, "direction", "1")) < 0 ? -1.0 : 1.0;
     m.gear_ratio = std::stod(param(j.parameters, "gear_ratio", "1.0"));
     m.offset = std::stod(param(j.parameters, "offset", "0.0"));
+    m.single_turn = param(j.parameters, "single_turn", "true") == "true";
     m.kp = std::stod(param(j.parameters, "kp", "30.0"));
     m.kd = std::stod(param(j.parameters, "kd", "1.0"));
     m.max_velocity = std::stod(param(j.parameters, "max_velocity", "1.5"));
@@ -98,6 +99,9 @@ void RobstrideSystem::drain()
       if (!fb) continue;
       for (auto & m : motors_) {
         if (m.can_id != fb->motor) continue;
+        if (m.single_turn && !active_) {
+          m.turn_offset = 2.0 * M_PI * std::floor((fb->pos + M_PI) / (2.0 * M_PI));
+        }
         m.pos = to_joint(m, fb->pos);
         m.vel = m.direction * fb->vel / m.gear_ratio;
         m.effort = m.direction * fb->torque * m.gear_ratio;

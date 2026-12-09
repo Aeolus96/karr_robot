@@ -81,22 +81,21 @@ Leave `offset 0.0` in the xacro. (To keep a motor's factory zero instead, put it
 
 First zero: 2026-12-09, by eye.
 
-## 5. Does the zero survive a power cycle? (do this before trusting it)
+## 5. Does the zero survive a power cycle?
 
-1. Turn the wheel to about +45° steering, `watch`, note the reading.
-2. Cut motor power (bus off at the PSU), wait 5 s, power on.
-3. `info`: is `mech_pos` the same as before?
+Tested 2026-12-09 with `robstride_tool.py --id 14 --id 11 powertest` (guided, motors disabled, you switch the power):
 
-Three possible results:
+| Turned by hand while off | Reading changed by |
+|---|---|
+| 0 | 0.0 deg |
+| ~+20 deg | +31 / +27 deg (hand estimate was low) |
+| ~+90 deg | +87 / +88 deg |
+| +360 deg | +3 / +6 deg (the whole turn is forgotten) |
 
-- **Same value:** zero and multi-turn position persist. Done.
-- **Close to 0 after zero, but a different value after the move-and-cycle:** the actuator only knows its position
-  within one motor turn. Then the robot needs homing at start-up (drive gently to one hard stop, take the known angle).
-  Tell me and I'll add it to the driver.
-- **Zero lost (reads the old factory value):** run `$T --id 14 save` after step 4 and repeat step 5.
-
-`save` writes **all** current RAM parameters to flash, so only run it when nothing else was changed by accident
-(`info` first).
+So the zero is stored, and the output encoder is **absolute over one turn**: after power-up the motor reports
+[0, 360) deg and whole turns are lost. The steering only travels ~330 deg (hard stops ~±165 deg), so one turn is
+enough: the driver and the tool map the reading into [-180, 180) deg while the motor is disabled
+(`single_turn` joint parameter, default true). No homing needed at power-up, as long as the zero is right.
 
 ## 6. First move (motor enabled: ask before you run this)
 

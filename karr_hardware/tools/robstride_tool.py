@@ -13,6 +13,7 @@ Commands (only `jog` moves the motor; everything else leaves it disabled):
   save                 store RAM parameters to flash
   jog TARGET_RAD       MIT-mode move to TARGET (actuator rad) at --speed rad/s with --kp/--kd, then hold --hold s
   stop                 disable (and clear faults with --clear)
+  powertest            guided test: does the position survive a power cycle, and after turning the shaft while off?
   center               steering centring for one or more motors (--id 14 --id 11): live angles while disabled,
                        line the wheels up straight by hand, Enter sets the zero on all of them
 
@@ -66,7 +67,14 @@ class Motor:
         self.bus, self.id = bus, motor_id
 
     def _send(self, typ, data=b'\x00' * 8, area2=HOST):
-        self.bus.send(can.Message(arbitration_id=(typ << 24) | (area2 << 8) | self.id, data=data, is_extended_id=True))
+        try:
+            self.bus.send(can.Message(arbitration_id=(typ << 24) | (area2 << 8) | self.id, data=data,
+                                      is_extended_id=True), timeout=0.05)
+            return True
+        except can.CanError:
+            # Nobody on the bus to ACK (motor power off): the TX queue fills up (ENOBUFS). Treat as no reply.
+            time.sleep(0.2)
+            return False
 
     def _wait(self, typ, timeout=0.3):
         end = time.time() + timeout
@@ -82,13 +90,17 @@ class Motor:
         return None
 
     def feedback(self, typ, data=b'\x00' * 8, area2=HOST):
-        self._send(typ, data, area2)
+        if not self._send(typ, data, area2):
+            return None
         m = self._wait(2)
         if m is None:
             return None
         aid = m.arbitration_id
         p, v, t, temp = struct.unpack('>HHHH', m.data)
-        return dict(pos=f16(p, -P_MAX, P_MAX), vel=f16(v, -V_MAX, V_MAX), torque=f16(t, -T_MAX, T_MAX),
+        raw = f16(p, -P_MAX, P_MAX)
+        # Output encoder is absolute over one turn only (power-up reads [0, 2pi)); show it in [-pi, pi) like
+        # the ros2_control driver does. 'raw' is what the motor reports and what MIT commands are relative to.
+        return dict(raw=raw, pos=raw - 2 * math.pi * math.floor((raw + math.pi) / (2 * math.pi)), vel=f16(v, -V_MAX, V_MAX), torque=f16(t, -T_MAX, T_MAX),
                     temp=temp / 10.0, fault=(aid >> 16) & 0x3F, mode=(aid >> 22) & 0x3)
 
     def ping(self):
@@ -163,6 +175,67 @@ def center(bus, ids):
     print('Zero set. Check: power-cycle the motors later and run `info`: mech_pos should still read ~0 here.')
 
 
+GEAR_RS02 = 7.75  # internal planetary: one rotor turn = 360/7.75 = 46.45 deg at the output
+
+
+def powertest(bus, ids):
+    """Find out what the encoder remembers across power cycles. Motors stay disabled throughout."""
+    motors = [Motor(bus, i) for i in ids]
+    steps = [('Power-cycle WITHOUT touching the shafts.', 0),
+             ('Power off, turn each output shaft about +20 deg (left), power on.', 20),
+             ('Power off, turn each output shaft about +90 deg from the previous spot, power on.', 90),
+             ('Power off, turn each output shaft one full turn (+360 deg), power on.', 360)]
+
+    def read_all(wait=False):
+        out = {}
+        for mm in motors:
+            fb = None
+            for _ in range(100 if wait else 1):   # up to ~30 s for the motor to boot after power-on
+                fb = mm.ping()
+                if fb:
+                    break
+                time.sleep(0.2)
+            out[mm.id] = math.degrees(fb['raw']) if fb else None
+        return out
+
+    def live_until_enter(prompt):
+        import select
+        print(prompt)
+        while True:
+            r = read_all()
+            print('\r  ' + '  '.join(f'id {i}: ' + (f'{v:+8.2f} deg' if v is not None else '  (off) ') for i, v in r.items())
+                  + '   ', end='', flush=True)
+            if select.select([sys.stdin], [], [], 0.15)[0]:
+                sys.stdin.readline()
+                print()
+                return
+
+    for mm in motors:
+        mm.stop()
+    print(f'Motors stay disabled. Mark each output hub with tape so you can judge angles by eye.')
+    print(f'One rotor turn = {360 / GEAR_RS02:.2f} deg at the output: a jump of a multiple of that means only the')
+    print('motor-side encoder (single turn) is remembered.\n')
+    results = []
+    for text, moved in steps:
+        before = read_all(wait=True)
+        now = '  '.join(f'id {i}: {v:+.2f} deg' if v is not None else f'id {i}: ---' for i, v in before.items())
+        live_until_enter(f'Start: {now}\n{text}\nPress Enter when it is powered on again and the readings are back.')
+        after = read_all(wait=True)
+        for i in ids:
+            if before[i] is None or after[i] is None:
+                print(f'  id {i}: no reading')
+                continue
+            d = after[i] - before[i]
+            k = (d - moved) / (360 / GEAR_RS02)
+            results.append((text, i, moved, d))
+            print(f'  id {i}: moved ~{moved:+.0f} deg by hand, reading changed {d:+.2f} deg'
+                  f'  (error {d - moved:+.1f} deg = {k:+.2f} rotor turns)')
+        print()
+    print('Summary (paste this back):')
+    for text, i, moved, d in results:
+        print(f'  id {i}  hand {moved:+4.0f}  reading {d:+8.2f}')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--bus', default='socketcan', choices=['socketcan', 'slcan'])
@@ -174,18 +247,20 @@ def main():
     ap.add_argument('--hold', type=float, default=1.0, help='jog: seconds to hold at the target before disabling')
     ap.add_argument('--limit', type=float, default=math.radians(170), help='jog: refuse targets beyond +-this (rad)')
     ap.add_argument('--clear', action='store_true', help='stop: also clear faults')
-    ap.add_argument('cmd', choices=['info', 'watch', 'read', 'write', 'zero', 'save', 'jog', 'stop', 'center'])
+    ap.add_argument('cmd', choices=['info', 'watch', 'read', 'write', 'zero', 'save', 'jog', 'stop', 'center', 'powertest'])
     ap.add_argument('args', nargs='*')
     a = ap.parse_args()
 
+    if a.cmd not in ('center', 'powertest') and len(a.id) != 1:
+        sys.exit(f'{a.cmd} takes exactly one --id')
     bus = can.Bus(interface=a.bus, channel=a.channel, bitrate=1000000) if a.bus == 'slcan' else \
         can.Bus(interface='socketcan', channel=a.channel)
-    if a.cmd != 'center' and len(a.id) != 1:
-        sys.exit(f'{a.cmd} takes exactly one --id')
     m = Motor(bus, a.id[0])
     try:
         if a.cmd == 'center':
             center(bus, a.id)
+        elif a.cmd == 'powertest':
+            powertest(bus, a.id)
         elif a.cmd == 'info':
             show(m.ping())
             for n in ['run_mode', 'mech_pos', 'vbus', 'limit_torque', 'limit_cur', 'limit_spd', 'loc_kp', 'can_timeout']:
@@ -225,7 +300,9 @@ def main():
                 sys.exit('No reply')
             m.write('run_mode', 0)
             m.write('can_timeout', 20000 * 0.5)  # motor stops by itself 0.5 s after this script dies
-            pos = fb['pos']
+            pos, k = fb['pos'], fb['raw'] - fb['pos']   # work in [-pi, pi), command in the motor's raw frame
+            if abs(pos) > a.limit:
+                sys.exit(f'Motor is at {math.degrees(pos):+.1f} deg, beyond --limit: run `center` first')
             fb = m.enable()
             show(fb)
             dt, t_end = 0.01, None
@@ -233,7 +310,7 @@ def main():
                 while True:
                     step = max(-a.speed * dt, min(a.speed * dt, target - pos))
                     pos += step
-                    fb = m.mit(pos, step / dt, a.kp, a.kd)
+                    fb = m.mit(pos + k, step / dt, a.kp, a.kd)
                     if fb and fb['fault']:
                         show(fb)
                         break
