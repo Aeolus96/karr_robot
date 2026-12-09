@@ -88,8 +88,7 @@ Things this package doesn't do yet, roughly in order of usefulness for the real 
 
 - **State machine:** `idle → manual → autonomous`, plus `fault` and `estopped`, with clear rules for each transition
   (e.g. autonomous only after a heartbeat from the planner; any fault drops to idle).
-- **Safety-core integration:** subscribe to its e-stop / heartbeat state; refuse to drive and zero commands while it says
-  stop; report our own heartbeat back.
+- **Safety-core integration:** done in `karr_safety` (drive_enable gate). Still open: report our own heartbeat back.
 - **Command source priority:** `twist_mux` (or similar) so a teleop joystick always overrides Nav2, with its own timeout.
 - **Motor feedback and faults:** CAN timeouts, ODrive/Robstride error codes, over-current and temperature; stop on loss of
   feedback from any motor.
@@ -119,6 +118,7 @@ Things this package doesn't do yet, roughly in order of usefulness for the real 
 |---|---|---|
 | `/cmd_vel` | `geometry_msgs/Twist` (`TwistStamped` with `use_stamped: true`) | in |
 | `/joint_states` | `sensor_msgs/JointState` | in |
+| `/karr_safety/drive_enable` | `std_msgs/Bool`, only with `require_drive_enable: true` (robot): wheels held at 0 unless fresh `true` | in |
 | `/steering_controller/commands` | `std_msgs/Float64MultiArray`, rad, order = `steered_modules` | out |
 | `/wheel_controller/commands` | `std_msgs/Float64MultiArray`, rad/s, order = `modules` | out |
 | `/odom` | `nav_msgs/Odometry` (least-squares fit of all four wheels) | out |

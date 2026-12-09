@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """RobStride 02 setup over CAN only (no Windows GUI). Private protocol, host id 0xFD, 1 Mbit/s.
 
-Works on the CANable2 today (slcan) and on SocketCAN later:
-  robstride_tool.py --id 11 info                                  # default: slcan on /dev/ttyACM0
-  robstride_tool.py --bus socketcan --channel can_karr --id 11 info
+  robstride_tool.py --id 11 info                                  # default: SocketCAN can_karr
+  robstride_tool.py --bus slcan --channel /dev/ttyACM0 --id 11 info  # CANable2 on slcan firmware
 
 Commands (only `jog` moves the motor; everything else leaves it disabled):
   info                 ping + key parameters (mode, faults, position, bus voltage, limits)
@@ -136,8 +135,8 @@ def show(fb):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--bus', default='slcan', choices=['slcan', 'socketcan'])
-    ap.add_argument('--channel', default='/dev/ttyACM0')
+    ap.add_argument('--bus', default='socketcan', choices=['socketcan', 'slcan'])
+    ap.add_argument('--channel', default='can_karr')
     ap.add_argument('--id', type=int, required=True)
     ap.add_argument('--speed', type=float, default=0.5, help='jog: rad/s (actuator side)')
     ap.add_argument('--kp', type=float, default=20.0, help='jog: Nm/rad')

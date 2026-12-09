@@ -1,0 +1,6 @@
+karr_safety:
+  ros__parameters:
+    require_relay_board: true  # false only on the bench without the relay board (drive is then always allowed)
+    heartbeat_timeout: 2.5     # s; the board publishes /relay_board/heartbeat at 1 Hz
+    estop_timeout: 2.5         # s without /relay_board/estop = state unknown = stop
+    rearm: manual              # manual: ros2 service call /karr_safety/reset std_srvs/srv/Trigger | auto

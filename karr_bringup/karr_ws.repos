@@ -1,0 +1,10 @@
+# Source dependencies of the karr_ws underlay that have no apt package for Jazzy. vcs import < karr_ws.repos
+repositories:
+  micro-ROS-Agent:
+    type: git
+    url: https://github.com/micro-ROS/micro-ROS-Agent.git
+    version: jazzy
+  micro_ros_msgs:
+    type: git
+    url: https://github.com/micro-ROS/micro_ros_msgs.git
+    version: jazzy

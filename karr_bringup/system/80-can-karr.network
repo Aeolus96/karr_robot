@@ -1,0 +1,12 @@
+# CANable2 (candleLight, gs_usb): bring can_karr up at 1 Mbit/s.
+# No RestartSec: gs_usb doesn't support kernel bus-off restart (networkd fails the link if it's set);
+# the candleLight firmware recovers from bus-off by itself.
+[Match]
+Name=can_karr
+Driver=gs_usb
+
+[Link]
+RequiredForOnline=no
+
+[CAN]
+BitRate=1M

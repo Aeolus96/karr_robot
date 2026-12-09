@@ -2,3 +2,4 @@
 karr_drive:
   ros__parameters:
     steered_modules: [fl, fr]  # front steering motors only; four_wheel mode refuses to start
+    require_drive_enable: true # wheels held at zero unless karr_safety says the drive may move

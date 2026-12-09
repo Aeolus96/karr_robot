@@ -1,8 +1,8 @@
 # RobStride 02 steering setup over CAN only
 
 Step-by-step zero, direction, gearing and limits for the two front steering actuators, with no Windows GUI.
-Everything runs on the Orin with `tools/robstride_tool.py` (python-can). Today it talks to the CANable2 on slcan
-firmware; add `--bus socketcan --channel can_karr` once the SocketCAN interface exists.
+Everything runs on the Orin with `tools/robstride_tool.py` (python-can) on `can_karr`. With the CANable2 still on
+slcan firmware, add `--bus slcan --channel /dev/ttyACM0`.
 
 | | FL | FR |
 |---|---|---|
@@ -18,7 +18,8 @@ Ground rules:
 - Angles below are **actuator output** radians unless they say "steering".
 
 ```bash
-T="$HOME/.venvs/can/bin/python $HOME/karr_ws/src/karr_robot/karr_hardware/tools/robstride_tool.py"
+source ~/karr_ws/install/setup.bash
+T="ros2 run karr_hardware robstride_tool.py"
 ```
 
 ## 1. Check both actuators answer
@@ -60,8 +61,8 @@ actuator disabled:
 2. Turn the wheel exactly 90° (square against the frame), note B.
 3. `gear = |B - A| / 1.5708`.
 
-Limit: in MIT mode the actuator position range is ±4π rad (±720°). The steering hard stop is ±165°, so the whole
-travel fits only if `gear ≤ 4.3`. Above that, tell me: the driver would need the CSP position mode instead.
+K.A.R.R.: the RobStride output is the steering axle (1:1), so `gear 1.0`. (In MIT mode the actuator range is ±4π
+rad, so any gear up to 4.3 would still cover the ±165° travel.)
 
 ## 4. Zero = wheel straight ahead
 

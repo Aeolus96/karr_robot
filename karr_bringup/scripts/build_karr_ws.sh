@@ -8,6 +8,7 @@ if [ ! -d karr_robot ]; then
   git clone -b "$BRANCH" https://github.com/Aeolus96/karr_robot.git
 fi
 touch karr_robot/karr_gazebo/COLCON_IGNORE   # sim is for laptops; keep the robot build lean
+vcs import --skip-existing < karr_robot/karr_bringup/karr_ws.repos   # micro-ROS agent (no Jazzy apt package)
 source /opt/ros/jazzy/setup.bash
 cd ~/karr_ws
 colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release

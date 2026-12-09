@@ -43,20 +43,21 @@ RobStride 29-bit).
 
 ## CAN interface
 
-Both components need SocketCAN. The CANable2 runs slcan firmware and the Orin kernel (6.8.12-1021-tegra) has neither
-`slcan` nor `gs_usb`, so there are three ways to get `can_karr`:
+Both components need SocketCAN on `can_karr` (1 Mbit/s). The adapter is a CANable2 (RH02 Pro) on **candleLight
+firmware**, driven by the kernel's in-tree `gs_usb` (survives apt upgrades). A udev rule names it `can_karr` and
+systemd-networkd brings it up at 1 Mbit/s with bus-off restart (`karr_bringup/system/`, installed by
+`setup_orin_sudo.sh`). Check: `ip -br link show can_karr` (UP), `candump can_karr`.
 
-| Option | Work | Notes |
-|---|---|---|
-| **A. Bridge (now)** | `sudo bash karr_bringup/scripts/setup_orin_sudo.sh`, then `sudo systemctl enable --now karr-can-bridge` | `tools/slcan_vcan_bridge.py` copies frames between the CANable2 and a `vcan`. No reboot, no reflash. Extra latency of a Python hop; sends never fail even if the bus is down (feedback timeouts still catch it). Fine for bring-up. |
-| **B. candleLight + gs_usb** | Flash the CANable2 with candleLight firmware (DFU, boot jumper), boot the pending 6.8.12-1029 kernel | That kernel (installed by today's `apt upgrade`, not booted yet) ships `gs_usb.ko`. Check the ZED Link driver first: Stereolabs modules exist only for 1021. |
-| **C. Onboard mttcan** | 3.3 V CAN transceiver (e.g. SN65HVD230) on the Orin's CAN0 pins, `ip link set can0 type can bitrate 1000000` | Native, no USB, two buses available (could split ODrives and RobStrides). Best long term. Pin mux check needed. |
+Reflashing (only if ever needed): boot DIP switch on, plug in (only the power LED lights),
+`sudo dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D canable2_fw-ba6b1dd.bin`
+(from canable.io/builds/canable2/candlelight/), switch off, replug.
 
-Whatever the option, name it `can_karr` (or pass `can_interface:=can0`).
+Later option: the Orin's onboard `mttcan` (can0/can1) with a 3.3 V transceiver. No USB, two buses (could split
+ODrives and RobStrides). Pass `can_interface:=can0`.
 
 ## Bring-up order (first time on the robot)
 
-1. `setup_orin_sudo.sh` (root) and `build_karr_ws.sh` (user). Start the CAN bridge.
+1. `setup_orin_sudo.sh` (root), `build_karr_ws.sh` (user).
 2. `candump can_karr` shows ODrive heartbeats on 0x701, 0x721, 0x741, 0x761 (nodes 1-4, cmd 0x01).
 3. RobStride zero, direction and gearing: [docs/robstride_setup.md](docs/robstride_setup.md). Fill in the xacro.
 4. ODrive motor calibration (separate step, motors attached): set `torque_constant = 8.27 / Kv` and run
@@ -84,5 +85,4 @@ Protocol encoding is unit tested (`colcon test --packages-select karr_hardware`)
 | Tool | What |
 |---|---|
 | `tools/robstride_tool.py` | RobStride info, watch, read/write params, zero, save, jog (see docs/robstride_setup.md) |
-| `tools/slcan_vcan_bridge.py` | Interim CANable2 (slcan) to vcan bridge |
 | `tools/fake_can_devices.py` | Fake ODrives + RobStrides for testing on a vcan |

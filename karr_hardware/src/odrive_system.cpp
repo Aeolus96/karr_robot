@@ -178,10 +178,19 @@ void ODriveSystem::drain()
         }
       } else if (cmd == odrive::kGetEncoderEstimates) {
         if (auto e = odrive::parse_encoder(*f)) {
-          a.pos = a.direction * e->pos * kTwoPi;
-          a.vel = a.direction * e->vel * kTwoPi;
           a.last_encoder = now;
           a.seen_encoder = true;
+          if (std::isfinite(e->pos) && std::isfinite(e->vel)) {
+            a.pos = a.direction * e->pos * kTwoPi;
+            a.vel = a.direction * e->vel * kTwoPi;
+            a.encoder_valid = true;
+          } else {
+            // NaN until the encoder is calibrated / ready: keep the last value so joint_states and TF stay valid
+            a.encoder_valid = false;
+            RCLCPP_WARN_THROTTLE(log(), throttle_clock_, 10000,
+                                 "ODrive node %u (%s) reports NaN encoder estimate: motor/encoder not calibrated?",
+                                 a.node_id, a.joint.c_str());
+          }
         }
       } else if (cmd == odrive::kGetTorques) {
         if (auto t = odrive::parse_torques(*f)) {
@@ -202,6 +211,10 @@ hi::return_type ODriveSystem::read(const rclcpp::Time &, const rclcpp::Duration 
   for (const auto & a : axes_) {
     if (now - a.last_heartbeat > feedback_timeout_ || now - a.last_encoder > feedback_timeout_) {
       RCLCPP_ERROR(log(), "Lost feedback from ODrive node %u (%s)", a.node_id, a.joint.c_str());
+      return hi::return_type::ERROR;
+    }
+    if (!a.encoder_valid) {
+      RCLCPP_ERROR(log(), "ODrive node %u (%s): encoder estimate is NaN while driving", a.node_id, a.joint.c_str());
       return hi::return_type::ERROR;
     }
     if (static_cast<uint32_t>(a.axis_error) != 0 || static_cast<uint32_t>(a.axis_state) != odrive::kClosedLoop) {

@@ -15,9 +15,9 @@ ros2 launch karr_bringup robot.launch.py can_interface:=can0 steering_mode:=fron
 | `config/controllers_robot.yaml` | Loaded after `karr_control/config/controllers.yaml`: steering joints `fl, fr` |
 | `config/drive_robot.yaml` | Loaded after `karr_control/config/drive.yaml`: `steered_modules: [fl, fr]` |
 | `launch/robot.launch.py` | robot_state_publisher, ros2_control_node, spawners, joint_state_publisher (rear steering = 0), karr_drive |
-| `scripts/setup_orin_sudo.sh` | One-time root setup: ros2_control packages, vcan, CAN bridge service |
+| `scripts/setup_orin_sudo.sh` | Root setup (first time and after apt upgrades): ros2_control, CAN naming, ZED Link driver |
 | `scripts/build_karr_ws.sh` | Clone + build the `~/karr_ws` underlay |
-| `systemd/karr-can-bridge.service` | Interim CANable2 to `can_karr` bridge |
+| `system/` | CANable2 (candleLight) → `can_karr` at 1 Mbit/s: udev rule + systemd-networkd file |
 
 When the rear steering motors arrive: add them to the xacro `steers` property and `steered_modules`, and delete
 the overrides in both config files.

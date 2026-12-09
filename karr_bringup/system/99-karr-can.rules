@@ -1,0 +1,2 @@
+# CANable2 on candleLight firmware (gs_usb, 1d50:606f) -> network interface "can_karr"; systemd-networkd sets 1 Mbit/s
+SUBSYSTEM=="net", ACTION=="add", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="606f", NAME="can_karr"

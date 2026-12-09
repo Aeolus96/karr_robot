@@ -41,7 +41,7 @@ private:
     double pos{0.0}, vel{0.0}, effort{0.0};
     double axis_error{0.0}, axis_state{0.0};  // exported as extra state interfaces (see /dynamic_joint_states)
     Clock::time_point last_heartbeat{}, last_encoder{};
-    bool seen_heartbeat{false}, seen_encoder{false};
+    bool seen_heartbeat{false}, seen_encoder{false}, encoder_valid{false};
   };
 
   void drain();

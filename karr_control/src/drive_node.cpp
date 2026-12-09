@@ -2,6 +2,7 @@
 //
 // Subscribes  cmd_vel (geometry_msgs/Twist, or TwistStamped with use_stamped:=true; linear.x and angular.z used),
 //             joint_states
+//             /karr_safety/drive_enable (std_msgs/Bool) when require_drive_enable is true (real robot)
 // Publishes   <steering_controller>/commands, <wheel_controller>/commands (std_msgs/Float64MultiArray, ros2_control
 //             forward command controllers), odom (nav_msgs/Odometry), TF odom -> base_footprint (publish_tf),
 //             cmd_vel_limited (geometry_msgs/Twist: the command after the speed/turn limits, for debugging)
@@ -27,6 +28,7 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/float64_multi_array.hpp"
 #include "tf2_ros/transform_broadcaster.h"
 
@@ -55,6 +57,9 @@ public:
     base_frame_ = declare_parameter("base_frame", "base_footprint");
     const auto steer_ctrl = declare_parameter("steering_controller", "steering_controller");
     const auto wheel_ctrl = declare_parameter("wheel_controller", "wheel_controller");
+    // Real robot: wheels held at zero unless karr_safety sent drive_enable=true within enable_timeout
+    require_enable_ = declare_parameter("require_drive_enable", false);
+    enable_timeout_ = declare_parameter("enable_timeout", 0.3);  // s (karr_safety publishes at 20 Hz)
 
     Limits d;
     Limits lim;
@@ -105,6 +110,13 @@ public:
     } else {
       cmd_sub_ = create_subscription<geometry_msgs::msg::Twist>(
         "cmd_vel", 10, [this](const geometry_msgs::msg::Twist & msg) {on_cmd(msg);});
+    }
+    if (require_enable_) {
+      enable_sub_ = create_subscription<std_msgs::msg::Bool>(
+        "/karr_safety/drive_enable", rclcpp::QoS(1).reliable(), [this](const std_msgs::msg::Bool & msg) {
+          drive_enabled_ = msg.data;
+          last_enable_ = now();
+        });
     }
     js_sub_ = create_subscription<sensor_msgs::msg::JointState>(
       "joint_states", 20, [this](const sensor_msgs::msg::JointState & msg) {on_joints(msg);});
@@ -178,6 +190,14 @@ private:
     double dt = last_step_ ? (t - *last_step_).seconds() : 0.0;
     last_step_ = t;
     dt = std::clamp(dt, 0.0, 0.1);   // sim time can pause or jump
+    if (require_enable_ && !(drive_enabled_ && last_enable_ && (t - *last_enable_).seconds() < enable_timeout_)) {
+      hold_stopped();   // safety stop: zero wheel speed now (ODrive brakes), steering stays where it is
+      return;
+    }
+    if (stop_logged_) {
+      RCLCPP_INFO(get_logger(), "Drive enabled by karr_safety");
+      stop_logged_ = false;
+    }
     const bool stale = !last_cmd_ || (t - *last_cmd_).seconds() > timeout_;
     const double vx_req = stale ? 0.0 : cmd_vx_;   // timeout: slow down at max_decel
     const double wz_req = stale ? 0.0 : cmd_wz_;
@@ -204,6 +224,25 @@ private:
     out.linear.x = vx * scale;
     out.angular.z = wz * scale;
     limited_pub_->publish(out);
+  }
+
+  void hold_stopped()
+  {
+    limiter_.reset();
+    // Forward controllers keep their last command: send the stop at once, then refresh at 1 Hz only
+    const auto t = now();
+    if (stop_logged_ && last_stop_pub_ && (t - *last_stop_pub_).seconds() < 1.0) {return;}
+    last_stop_pub_ = t;
+    std_msgs::msg::Float64MultiArray steer, wheel;
+    wheel.data.assign(modules_.size(), 0.0);
+    for (auto i : steered_idx_) {steer.data.push_back(angles_[i]);}
+    steer_pub_->publish(steer);
+    wheel_pub_->publish(wheel);
+    limited_pub_->publish(geometry_msgs::msg::Twist());
+    if (!stop_logged_) {
+      RCLCPP_WARN(get_logger(), "Drive disabled by karr_safety (or no drive_enable): holding zero speed");
+      stop_logged_ = true;
+    }
   }
 
   // --- odometry ------------------------------------------------------------------------------------------------
@@ -268,6 +307,9 @@ private:
   Mode mode_ = Mode::Front;
   CommandLimiter limiter_;
 
+  bool require_enable_ = false, drive_enabled_ = false, stop_logged_ = false;
+  double enable_timeout_ = 0.3;
+  std::optional<rclcpp::Time> last_enable_, last_stop_pub_;
   double cmd_vx_ = 0.0, cmd_wz_ = 0.0;
   std::optional<rclcpp::Time> last_cmd_, last_step_, last_js_;
   std::vector<double> angles_;            // last commanded steering angles, module order
@@ -282,6 +324,7 @@ private:
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_sub_;
   rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr cmd_stamped_sub_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr js_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr enable_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_;
 };
