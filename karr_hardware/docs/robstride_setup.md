@@ -108,7 +108,7 @@ $T --id 14 --kp 10 --kd 0.5 --speed 0.3 jog 0.0
 
 `jog` sets a 0.5 s CAN watchdog on the motor, slews the target at `--speed`, holds for `--hold` seconds, then
 disables. It refuses targets beyond ±170° (`--limit`). Check that +0.2 turns the wheel **left**. Raise `--kp`
-(stiffer) only once it moves the right way; the steering joint will start at `kp 30`, `kd 1.0`.
+(stiffer) only once it moves the right way; the steering joint now runs `kp 150`, `kd 5.0` (bench sweep in tuning/).
 
 ## 7. Limits
 
