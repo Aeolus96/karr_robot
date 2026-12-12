@@ -224,6 +224,8 @@ def main():
     ap.add_argument('--save', action='store_true', help='save_configuration afterwards (ODrive reboots)')
     ap.add_argument('--time', type=float, default=3.0, help='spin duration, s')
     ap.add_argument('--log', help='spin: write t,pos,vel,iq_set,iq_meas CSV here')
+    ap.add_argument('--torque-ff', type=float, default=0.0,
+                    help='spin: friction feed-forward, Nm, added in the direction of the command')
     ap.add_argument('cmd', choices=['status', 'dump', 'apply', 'set', 'calibrate', 'spin', 'idle', 'clear'])
     ap.add_argument('args', nargs='*')
     a = ap.parse_args()
@@ -326,8 +328,8 @@ def main():
                 print('Not saved: calibration did not finish cleanly.')
         elif a.cmd == 'spin':
             vel = float(a.args[0])
-            if abs(vel) > 1.0:
-                sys.exit('spin: keep |vel| <= 1 turn/s for bench tests')
+            if abs(vel) > 1.5:
+                sys.exit('spin: keep |vel| <= 1.5 turns/s (~2.6 mph) for bench tests')
             od.send(CLEAR_ERRORS, bytes([0]))
             od.send(SET_CONTROLLER_MODE, struct.pack('<II', 2, 1))   # velocity, passthrough
             od.send(SET_INPUT_VEL, struct.pack('<ff', 0.0, 0.0))
@@ -343,7 +345,7 @@ def main():
                 while time.time() - t0 < a.time:
                     now = time.time()
                     if now >= next_cmd:   # 50 Hz command + watchdog feed
-                        od.send(SET_INPUT_VEL, struct.pack('<ff', vel, 0.0))
+                        od.send(SET_INPUT_VEL, struct.pack('<ff', vel, a.torque_ff if vel >= 0 else -a.torque_ff))
                         od.call('axis0.watchdog_feed')
                         next_cmd = now + 0.02
                     m = od.bus.recv(0.005)

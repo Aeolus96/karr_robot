@@ -1,5 +1,5 @@
 {
-  "_comment": "ODrive S1 + Segway 350 W hub motor (hall sensors, same motors as LTU schoolbus), one 400 W PSU per corner set to 46 V. Apply with tools/odrive_tool.py apply. Brake resistor resistance is per corner and left as stored (2 ohm FR/BR/FL, 5 ohm BL). No reverse current into the PSUs: all regen goes to the brake resistor. calibration_current 10 A: at 5 A the 0.085 ohm motor failed with UNBALANCED_PHASES (odrive_tool lifts current_soft_max during calibration). Gains from a bench sweep on FR (lifted, 2026-12-11): 1.0/2.0 gives +-4% ripple at 0.35 turns/s and 90% of a step in 0.35 s; defaults overshoot and ripple +-25%. Below ~0.3 turns/s hall resolution makes any gain rough. Re-check on the ground.",
+  "_comment": "ODrive S1 + Segway 350 W hub motor (hall sensors, same motors as LTU schoolbus), one 400 W PSU per corner set to 46 V. Apply with tools/odrive_tool.py apply. Brake resistor resistance is per corner and left as stored (2 ohm FR/BR/FL, 5 ohm BL). No reverse current into the PSUs: all regen goes to the brake resistor. calibration_current 10 A: at 5 A the 0.085 ohm motor failed with UNBALANCED_PHASES (odrive_tool lifts current_soft_max during calibration). Gains from a bench sweep on FR (lifted, 2026-12-11): picked 2.0/2.0: t90 ~0.16 s at 0.6 and 1 mph, overshoot ~7%, ripple 1.4-3.9% (docs/tuning). Rears also get a 1 Nm friction feed-forward in the ROS driver (disc brake drag). Below ~0.3 turns/s hall resolution makes any gain rough. Re-check on the ground.",
   "config.dc_bus_undervoltage_trip_level": 43.0,
   "config.dc_bus_overvoltage_trip_level": 49.0,
   "config.dc_max_positive_current": 7.75,
@@ -19,7 +19,7 @@
   "axis0.controller.config.control_mode": 2,
   "axis0.controller.config.input_mode": 1,
   "axis0.controller.config.vel_limit": 3.75,
-  "axis0.controller.config.vel_gain": 1.0,
+  "axis0.controller.config.vel_gain": 2.0,
   "axis0.controller.config.vel_integrator_gain": 2.0,
   "axis0.config.enable_watchdog": true,
   "axis0.config.watchdog_timeout": 0.2,

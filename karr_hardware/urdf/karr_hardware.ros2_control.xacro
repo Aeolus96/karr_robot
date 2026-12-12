@@ -11,8 +11,9 @@
   <xacro:macro name="karr_hardware_ros2_control" params="can_interface:=can_karr steered_modules:='fl fr'">
 
     <!-- Drive: ODrive node ids (user's clockwise loop). direction -1 if +rad/s on that wheel spins it backwards. -->
-    <xacro:property name="wheels" value="${dict(fl=dict(node=4, dir=1), fr=dict(node=1, dir=-1),
-                                                bl=dict(node=3, dir=1), br=dict(node=2, dir=-1))}"/>  <!-- CHECK dir -->
+    <!-- ff = friction feed-forward, Nm: rears drag ~1.1-1.3 Nm on their disc brakes (bench, 2026-12-11) -->
+    <xacro:property name="wheels" value="${dict(fl=dict(node=4, dir=1, ff=0.0), fr=dict(node=1, dir=-1, ff=0.0),
+                                                bl=dict(node=3, dir=1, ff=1.0), br=dict(node=2, dir=-1, ff=1.0))}"/>  <!-- CHECK dir -->
     <!-- Steering: RobStride ids. gear_ratio = actuator rad per steering rad (external gearing). offset = steering
          angle when the actuator reads 0; 0 if you set the actuator zero with the wheel straight ahead. -->
     <xacro:property name="steers" value="${dict(fl=dict(id=14, dir=1, gear=1.0, offset=0.0),
@@ -29,6 +30,7 @@
         <joint name="${m}_wheel">
           <param name="node_id">${wheels[m]['node']}</param>
           <param name="direction">${wheels[m]['dir']}</param>
+          <param name="friction_torque">${wheels[m]['ff']}</param>
           <command_interface name="velocity">
             <param name="min">-21.9</param>
             <param name="max">21.9</param>

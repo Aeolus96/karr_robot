@@ -37,6 +37,11 @@ private:
     std::string joint;
     uint8_t node_id{0};
     double direction{1.0};  // -1 for wheels whose motor spins backwards for +joint (left/right mirror)
+    // Friction feed-forward (Nm at the motor), sent with every velocity command in the commanded direction so the
+    // PI loop doesn't have to wind up against a constant drag (rear disc brakes). 0 = off. Not applied below
+    // friction_deadband (rad/s) so a zero / tiny command doesn't chatter between +ff and -ff.
+    double friction_torque{0.0};
+    double friction_deadband{0.05};
     double cmd_vel{0.0};    // rad/s at the wheel
     double pos{0.0}, vel{0.0}, effort{0.0};
     double axis_error{0.0}, axis_state{0.0};  // exported as extra state interfaces (see /dynamic_joint_states)

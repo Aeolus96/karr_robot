@@ -44,6 +44,12 @@ ODriveSystem::CallbackReturn ODriveSystem::on_init(const hi::HardwareComponentIn
     a.joint = j.name;
     a.node_id = static_cast<uint8_t>(std::stoi(j.parameters.at("node_id")));
     a.direction = std::stod(param(j.parameters, "direction", "1")) < 0 ? -1.0 : 1.0;
+    a.friction_torque = std::stod(param(j.parameters, "friction_torque", "0.0"));
+    a.friction_deadband = std::stod(param(j.parameters, "friction_deadband", "0.05"));
+    if (a.friction_torque < 0.0 || a.friction_torque > 3.0) {
+      RCLCPP_FATAL(log(), "Joint '%s': friction_torque %.2f Nm out of [0, 3]", j.name.c_str(), a.friction_torque);
+      return CallbackReturn::ERROR;
+    }
     axes_.push_back(a);
   }
   return CallbackReturn::SUCCESS;
@@ -233,7 +239,9 @@ hi::return_type ODriveSystem::write(const rclcpp::Time &, const rclcpp::Duration
   }
   for (const auto & a : axes_) {
     const double cmd = std::isfinite(a.cmd_vel) ? a.cmd_vel : 0.0;
-    if (!can_.send(odrive::set_input_vel(a.node_id, static_cast<float>(a.direction * cmd / kTwoPi)))) {
+    const double ff = std::abs(cmd) < a.friction_deadband ? 0.0 : std::copysign(a.friction_torque, cmd);
+    if (!can_.send(odrive::set_input_vel(a.node_id, static_cast<float>(a.direction * cmd / kTwoPi),
+                                         static_cast<float>(a.direction * ff)))) {
       RCLCPP_ERROR_THROTTLE(log(), throttle_clock_, 1000, "CAN send failed on %s (bus off / TX queue full?)",
                             ifname_.c_str());
     }
