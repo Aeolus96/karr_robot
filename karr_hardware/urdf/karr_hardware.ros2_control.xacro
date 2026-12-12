@@ -62,12 +62,15 @@
             <param name="direction">${steers[m]['dir']}</param>
             <param name="gear_ratio">${steers[m]['gear']}</param>
             <param name="offset">${steers[m]['offset']}</param>
-            <param name="kp">30.0</param>           <!-- start soft, raise on the robot -->
-            <param name="kd">1.0</param>
+            <!-- bench sweep 2026-12-11 (docs/tuning): 0.6 deg lag at 86 deg/s, 0.14 deg holding error, smoothest -->
+            <param name="kp">150.0</param>          <!-- Nm/rad -->
+            <param name="kd">5.0</param>            <!-- Nm s/rad, RS02 maximum -->
             <param name="max_velocity">1.5</param>  <!-- rad/s at the steering axis -->
+            <!-- Soft limits +-135 deg (FR hard stops at +161 / -160 deg). karr_drive only commands +-90 deg
+                 (steering_limit); this is the clamp for anything else that commands the joint. -->
             <command_interface name="position">
-              <param name="min">-1.5708</param>
-              <param name="max">1.5708</param>
+              <param name="min">-2.3562</param>
+              <param name="max">2.3562</param>
             </command_interface>
             <state_interface name="position"/>
             <state_interface name="velocity"/>

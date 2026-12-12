@@ -11,6 +11,7 @@ Commands (only `jog` moves the motor; everything else leaves it disabled):
   write NAME VALUE     write one parameter to RAM (lost at power-off unless you `save`)
   zero                 make the current position the mechanical zero (motor disabled)
   save                 store RAM parameters to flash
+  findstop +1|-1     creep (0.15 rad/s, kp 10) until the wheel stalls on the end stop, print the angle, go back
   jog TARGET_RAD       MIT-mode move to TARGET (actuator rad) at --speed rad/s with --kp/--kd, then hold --hold s
   stop                 disable (and clear faults with --clear)
   powertest            guided test: does the position survive a power cycle, and after turning the shaft while off?
@@ -246,8 +247,10 @@ def main():
     ap.add_argument('--kd', type=float, default=1.0, help='jog: Nm s/rad')
     ap.add_argument('--hold', type=float, default=1.0, help='jog: seconds to hold at the target before disabling')
     ap.add_argument('--limit', type=float, default=math.radians(170), help='jog: refuse targets beyond +-this (rad)')
+    ap.add_argument('--back', action='store_true', help='jog: after the hold, return to the start position')
+    ap.add_argument('--log', help='jog: write t,target,pos,vel,torque CSV here (100 Hz)')
     ap.add_argument('--clear', action='store_true', help='stop: also clear faults')
-    ap.add_argument('cmd', choices=['info', 'watch', 'read', 'write', 'zero', 'save', 'jog', 'stop', 'center', 'powertest'])
+    ap.add_argument('cmd', choices=['info', 'watch', 'read', 'write', 'zero', 'save', 'jog', 'stop', 'center', 'powertest', 'findstop'])
     ap.add_argument('args', nargs='*')
     a = ap.parse_args()
 
@@ -291,6 +294,47 @@ def main():
             print('  saved to flash')
         elif a.cmd == 'stop':
             show(m.stop(a.clear))
+        elif a.cmd == 'findstop':
+            # Soft search for the mechanical end stop: the target creeps outwards with a weak spring (kp 10 Nm/rad),
+            # so the wheel touches the stop with < 1 Nm extra. Stall = the wheel trails the target by > 3 deg.
+            sign = 1.0 if float(a.args[0]) > 0 else -1.0
+            fb = m.stop(clear=True)
+            if fb is None:
+                sys.exit('No reply')
+            m.write('run_mode', 0)
+            m.write('can_timeout', 20000 * 0.5)
+            pos, k = fb['pos'], fb['raw'] - fb['pos']
+            start, tgt = pos, pos
+            kp, kd, speed, dt = 10.0, 1.0, 0.15, 0.01
+            show(m.enable())
+            hit = None
+            try:
+                while abs(tgt) < math.radians(175):
+                    tgt += sign * speed * dt
+                    fb = m.mit(tgt + k, sign * speed, kp, kd)
+                    if fb and fb['fault']:
+                        show(fb)
+                        break
+                    if fb and sign * (tgt - (fb['raw'] - k)) > math.radians(3):
+                        hit = fb['raw'] - k
+                        break
+                    time.sleep(dt)
+                if hit is None:
+                    print(f'  no stop found up to {math.degrees(tgt):+.1f} deg')
+                else:
+                    time.sleep(0.3)   # let it settle against the stop, hold the weak spring
+                    fb = m.mit(tgt + k, 0.0, kp, kd)
+                    print(f'  END STOP {"left (+)" if sign > 0 else "right (-)"}: touched at {math.degrees(hit):+.2f} deg, '
+                          f'resting at {math.degrees(fb["raw"] - k):+.2f} deg, {fb["torque"]:+.2f} Nm')
+                # back to where it started, same weak spring
+                pos = fb['raw'] - k if fb else tgt
+                while abs(start - pos) > 1e-4:
+                    pos += max(-0.5 * dt, min(0.5 * dt, start - pos))
+                    m.mit(pos + k, 0.0, 20.0, 1.0)
+                    time.sleep(dt)
+                time.sleep(0.5)
+            finally:
+                print('final:'), show(m.stop())
         elif a.cmd == 'jog':
             target = float(a.args[0])
             if abs(target) > a.limit:
@@ -306,25 +350,37 @@ def main():
             fb = m.enable()
             show(fb)
             dt, t_end = 0.01, None
+            goals = [target, pos] if a.back else [target]
+            log = open(a.log, 'w') if a.log else None
+            if log:
+                log.write('t,target,pos,vel,torque\n')
+            t0, next_t = time.time(), time.time()
             try:
-                while True:
-                    step = max(-a.speed * dt, min(a.speed * dt, target - pos))
+                while goals:
+                    goal = goals[0]
+                    step = max(-a.speed * dt, min(a.speed * dt, goal - pos))
                     pos += step
                     fb = m.mit(pos + k, step / dt, a.kp, a.kd)
                     if fb and fb['fault']:
                         show(fb)
                         break
-                    if abs(target - pos) < 1e-6:
+                    if log and fb:
+                        log.write(f"{time.time() - t0:.4f},{pos:.5f},{fb['raw'] - k:.5f},{fb['vel']:.4f},{fb['torque']:.3f}\n")
+                    if abs(goal - pos) < 1e-6:
                         t_end = t_end or time.time() + a.hold
                         if time.time() > t_end:
-                            break
-                    time.sleep(dt)
+                            goals.pop(0)
+                            t_end = None
+                    next_t += dt
+                    time.sleep(max(0.0, next_t - time.time()))   # steady 100 Hz, not 100 Hz + loop time
             finally:
                 print('final:'), show(m.stop())
+                if log:
+                    log.close()
     except KeyboardInterrupt:
         pass
     finally:
-        if a.cmd == 'jog':
+        if a.cmd in ('jog', 'findstop'):
             m.stop()
         bus.shutdown()
 
