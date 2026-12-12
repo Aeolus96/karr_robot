@@ -79,6 +79,10 @@ private:
   uint32_t can_timeout_ms_{200};
   bool active_{false};
   Clock::time_point last_poll_{};
+  // RobStrides only answer when commanded, and the controller manager activates every hardware component before the
+  // first write(). If another component is slow to activate (ODrive: ~0.5 s), the feedback looks stale on the first
+  // read(), so the feedback timeout starts at the first control cycle, not at on_activate().
+  bool first_cycle_{true};
   rclcpp::Clock throttle_clock_{RCL_STEADY_TIME};
 };
 

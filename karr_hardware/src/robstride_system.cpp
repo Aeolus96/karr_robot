@@ -198,6 +198,7 @@ RobstrideSystem::CallbackReturn RobstrideSystem::on_activate(const rclcpp_lifecy
     return CallbackReturn::ERROR;
   }
   active_ = true;
+  first_cycle_ = true;
   RCLCPP_INFO(log(), "%zu RobStride motors enabled (MIT mode)", motors_.size());
   return CallbackReturn::SUCCESS;
 }
@@ -233,6 +234,10 @@ hi::return_type RobstrideSystem::read(const rclcpp::Time &, const rclcpp::Durati
       last_poll_ = now;
     }
     return hi::return_type::OK;
+  }
+  if (first_cycle_) {
+    first_cycle_ = false;
+    for (auto & m : motors_) m.last_feedback = now;  // replies to the first write() arrive from the next cycle on
   }
   for (const auto & m : motors_) {
     if (now - m.last_feedback > feedback_timeout_) {
