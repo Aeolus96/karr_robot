@@ -33,6 +33,7 @@ install(TARGETS karr_control_core EXPORT export_karr_control ARCHIVE DESTINATION
 install(TARGETS drive_component ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY config launch urdf DESTINATION share/${PROJECT_NAME})
+install(PROGRAMS scripts/steering_trim.py DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)

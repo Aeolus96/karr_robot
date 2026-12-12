@@ -11,6 +11,8 @@ stopped; re-arm with  ros2 service call /karr_safety/reset std_srvs/srv/Trigger
 
 Above /cmd_vel and /joint_states this is the same graph as the simulation (karr_gazebo sim.launch.py).
 """
+import os
+
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
@@ -60,6 +62,9 @@ def generate_launch_description():
                    PathJoinSubstitution([bringup, 'config', 'controllers_robot.yaml'])]
     drive_params = [PathJoinSubstitution([control, 'config', 'drive.yaml']),
                     PathJoinSubstitution([bringup, 'config', 'drive_robot.yaml'])]
+    trim = os.path.expanduser('~/.ros/karr_steering_trim.yaml')   # written by `ros2 run karr_control steering_trim.py`
+    if os.path.exists(trim):
+        drive_params.append(trim)
     relay_board = LaunchConfiguration('relay_board')
     safety_params = PathJoinSubstitution([FindPackageShare('karr_safety'), 'config', 'safety.yaml'])
 

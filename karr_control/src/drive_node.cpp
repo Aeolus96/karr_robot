@@ -98,6 +98,18 @@ public:
     mode_ = *m;
     mode_name_ = mode_name;
     angles_.assign(modules_.size(), 0.0);
+    // Steering trim (rad, + = left), one per steered module: added to every steering command and taken off the
+    // measured angle, so "0 = straight" holds for kinematics and odometry. Tune while driving with
+    // `ros2 run karr_control steering_trim.py` (saved to ~/.ros/karr_steering_trim.yaml, loaded by robot.launch.py).
+    trim_.assign(modules_.size(), 0.0);
+    for (auto i : steered_idx_) {
+      rcl_interfaces::msg::ParameterDescriptor d;
+      d.description = "steering trim for " + modules_[i].name + ", rad, + = left";
+      d.floating_point_range.resize(1);
+      d.floating_point_range[0].from_value = -kMaxTrim;
+      d.floating_point_range[0].to_value = kMaxTrim;
+      trim_[i] = declare_parameter("steering_trim." + modules_[i].name, 0.0, d);
+    }
 
     steer_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>("/" + steer_ctrl + "/commands", 10);
     wheel_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>("/" + wheel_ctrl + "/commands", 10);
@@ -153,6 +165,13 @@ private:
     rcl_interfaces::msg::SetParametersResult res;
     res.successful = true;
     for (const auto & p : params) {
+      if (p.get_name().rfind("steering_trim.", 0) == 0) {
+        const auto name = p.get_name().substr(14);
+        for (auto i : steered_idx_) {
+          if (modules_[i].name == name) {trim_[i] = p.as_double();}   // range checked by the descriptor
+        }
+        continue;
+      }
       if (p.get_name() != "steering_mode") {continue;}
       std::string why;
       auto m = check_mode(p.as_string(), why);
@@ -217,7 +236,7 @@ private:
       angles_[i] = cmds[i].angle;
       wheel.data.push_back(cmds[i].speed * scale);
     }
-    for (auto i : steered_idx_) {steer.data.push_back(cmds[i].angle);}
+    for (auto i : steered_idx_) {steer.data.push_back(cmds[i].angle + trim_[i]);}
     steer_pub_->publish(steer);
     wheel_pub_->publish(wheel);
     geometry_msgs::msg::Twist out;
@@ -235,7 +254,7 @@ private:
     last_stop_pub_ = t;
     std_msgs::msg::Float64MultiArray steer, wheel;
     wheel.data.assign(modules_.size(), 0.0);
-    for (auto i : steered_idx_) {steer.data.push_back(angles_[i]);}
+    for (auto i : steered_idx_) {steer.data.push_back(angles_[i] + trim_[i]);}
     steer_pub_->publish(steer);
     wheel_pub_->publish(wheel);
     limited_pub_->publish(geometry_msgs::msg::Twist());
@@ -257,7 +276,7 @@ private:
       if (w == idx.end()) {return;}
       speeds[i] = msg.velocity[w->second];
       const auto s = idx.find(steer_joints_[i]);
-      angles[i] = s == idx.end() ? 0.0 : msg.position[s->second];
+      angles[i] = s == idx.end() ? 0.0 : msg.position[s->second] - trim_[i];
     }
     measured_angles_ = angles;
 
@@ -312,6 +331,8 @@ private:
   std::optional<rclcpp::Time> last_enable_, last_stop_pub_;
   double cmd_vx_ = 0.0, cmd_wz_ = 0.0;
   std::optional<rclcpp::Time> last_cmd_, last_step_, last_js_;
+  static constexpr double kMaxTrim = 0.1;  // rad (5.7 deg): more than that means the zero itself is off: re-center
+  std::vector<double> trim_;              // steering trim, rad, module order (0 for unsteered modules)
   std::vector<double> angles_;            // last commanded steering angles, module order
   std::vector<double> measured_angles_;   // from joint_states, module order (empty until the first message)
   BodyTwist measured_{0.0, 0.0, 0.0};
