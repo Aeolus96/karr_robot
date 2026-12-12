@@ -11,7 +11,7 @@ Commands (only `jog` moves the motor; everything else leaves it disabled):
   write NAME VALUE     write one parameter to RAM (lost at power-off unless you `save`)
   zero                 make the current position the mechanical zero (motor disabled)
   save                 store RAM parameters to flash
-  findstop +1|-1     creep (0.15 rad/s, kp 10) until the wheel stalls on the end stop, print the angle, go back
+  findstop +1|-1     creep (0.15 rad/s, --stop-kp) until the wheel stalls on the end stop, print the angle, go back
   jog TARGET_RAD       MIT-mode move to TARGET (actuator rad) at --speed rad/s with --kp/--kd, then hold --hold s
   stop                 disable (and clear faults with --clear)
   powertest            guided test: does the position survive a power cycle, and after turning the shaft while off?
@@ -247,6 +247,7 @@ def main():
     ap.add_argument('--kd', type=float, default=1.0, help='jog: Nm s/rad')
     ap.add_argument('--hold', type=float, default=1.0, help='jog: seconds to hold at the target before disabling')
     ap.add_argument('--limit', type=float, default=math.radians(170), help='jog: refuse targets beyond +-this (rad)')
+    ap.add_argument('--stop-kp', type=float, default=10.0, help='findstop: spring, Nm/rad (stall = 3 deg behind)')
     ap.add_argument('--back', action='store_true', help='jog: after the hold, return to the start position')
     ap.add_argument('--log', help='jog: write t,target,pos,vel,torque CSV here (100 Hz)')
     ap.add_argument('--clear', action='store_true', help='stop: also clear faults')
@@ -305,7 +306,7 @@ def main():
             m.write('can_timeout', 20000 * 0.5)
             pos, k = fb['pos'], fb['raw'] - fb['pos']
             start, tgt = pos, pos
-            kp, kd, speed, dt = 10.0, 1.0, 0.15, 0.01
+            kp, kd, speed, dt = a.stop_kp, 1.0, 0.15, 0.01
             show(m.enable())
             hit = None
             try:
@@ -330,7 +331,7 @@ def main():
                 pos = fb['raw'] - k if fb else tgt
                 while abs(start - pos) > 1e-4:
                     pos += max(-0.5 * dt, min(0.5 * dt, start - pos))
-                    m.mit(pos + k, 0.0, 20.0, 1.0)
+                    m.mit(pos + k, 0.0, 150.0, 5.0)   # firm return: a weak spring stalled on FL
                     time.sleep(dt)
                 time.sleep(0.5)
             finally:

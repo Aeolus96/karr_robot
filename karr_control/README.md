@@ -79,6 +79,19 @@ speeding up or slowing down keeps the robot on the same arc.
 `/cmd_vel_limited` shows what the robot is actually asked to do after all limits; compare it with `/cmd_vel` when the
 robot seems slow or won't turn as tight as requested.
 
+## Steering trim (drive straight with zero angular command)
+
+If the robot pulls to one side with `angular.z = 0`, trim the steering while driving straight:
+
+```bash
+ros2 run karr_control steering_trim.py      # a/d: both wheels 0.1 deg left/right, A/D 0.5 deg, j/l FL only, u/o FR only, s save
+```
+
+It sets `steering_trim.<module>` (rad, + = left, max ±0.1 rad) on `/karr_drive`: added to every steering command and
+taken off the measured angle, so kinematics, odometry and Nav2 still see 0 = straight. Saved to
+`~/.ros/karr_steering_trim.yaml`, which `robot.launch.py` loads at start (per robot, not in git). More than ~5° means
+the RobStride zero itself is off: re-centre it (`karr_hardware/docs/robstride_setup.md`).
+
 **These are not an emergency stop.** E-stop belongs to karr-safety-core (hardware + micro-ROS) and must cut the motors
 independently of this node.
 

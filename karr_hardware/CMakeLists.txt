@@ -25,7 +25,7 @@ install(TARGETS karr_hardware EXPORT export_karr_hardware
   ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY urdf config DESTINATION share/${PROJECT_NAME})
-install(PROGRAMS tools/fake_can_devices.py tools/robstride_tool.py tools/odrive_tool.py tools/odrive_sweep.py tools/plot_sweep.py DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS tools/fake_can_devices.py tools/robstride_tool.py tools/odrive_tool.py tools/odrive_sweep.py tools/plot_sweep.py tools/robstride_sweep.py tools/plot_steer_sweep.py DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)

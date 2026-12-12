@@ -116,13 +116,21 @@ There are no position limits inside the actuator in this protocol. The layers ar
 
 | Layer | Where | Value |
 |---|---|---|
-| Hard stop | mechanical | ±165° steering (wiring) |
+| Hard stop | mechanical, measured with `findstop` (2026-12-11) | FR +161.3° / −160.2°, FL +162.9° / −161.5° |
 | Activation check | `RobstrideSystem` refuses to enable if the wheel reads outside the command range + 0.05 rad | |
-| Command range | xacro `command_interface` min/max, clamped every cycle | ±90° steering |
-| Kinematics | `karr_drive` flips the wheel and reverses past 90° | |
+| Command range | xacro `command_interface` min/max, clamped every cycle | ±135° steering |
+| Kinematics | `karr_drive` `steering_limit`: flips the wheel and reverses past 90° | ±90° |
 | Slew rate | xacro `max_velocity` | 1.5 rad/s steering |
-| Stiffness | xacro `kp` / `kd` (actuator side) | 30 / 1.0 |
+| Stiffness | xacro `kp` / `kd` (actuator side), from the bench sweep in [tuning/](tuning/README.md) | 150 / 5.0 |
 | Watchdog | xacro `can_timeout_ms`, written to param 0x7028 on enable | 200 ms |
+
+Measure the hard stops (ROS stopped; the wheel creeps out at 8.6°/s on a weak spring and stops when it trails the
+target by 3°, then returns). A stiff new bearing can stall the weak spring early (FL did at +52° with kp 10), so
+raise `--stop-kp` until both sides land at the real stop:
+
+```bash
+$T --id 14 --stop-kp 30 findstop +1      # left;  -1 = right
+```
 
 Optional: lower `limit_cur` (0x7018, A) so a jammed wheel can't push hard. It applies to the actuator's own
 current loop:

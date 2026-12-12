@@ -29,7 +29,9 @@ Joint parameters: [urdf/karr_hardware.ros2_control.xacro](urdf/karr_hardware.ros
 acceleration), `CLOSED_LOOP_CONTROL`, waits up to 2 s for all four. Every cycle sends `Set_Input_Vel`, which also
 feeds the ODrive watchdog. Any axis error, an axis leaving closed loop, or 200 ms without heartbeat/encoder returns
 an error: controller_manager deactivates the component and all axes go to `IDLE`. Units: turns × 2π, times
-`direction` (left and right wheels are mirrored). The Segway hub motors drive the wheels directly (ratio 1).
+`direction` (FL is the only wheel whose +turns/s drives backwards). The Segway hub motors drive the wheels directly
+(ratio 1). Optional per-wheel `friction_torque` (Nm) goes out as the `Set_Input_Vel` torque feed-forward in the
+commanded direction (off below `friction_deadband` rad/s); the rears use 1 Nm against disc-brake drag.
 
 **RobstrideSystem.** Configure: pings every actuator with a stop frame (harmless; it answers with its position).
 While inactive it keeps pinging at 20 Hz so TF shows the wheel angles with the motors disabled. Activate: clear
@@ -60,12 +62,12 @@ ODrives and RobStrides). Pass `can_interface:=can0`.
 1. `setup_orin_sudo.sh` (root), `build_karr_ws.sh` (user).
 2. `candump can_karr` shows ODrive heartbeats on 0x701, 0x721, 0x741, 0x761 (nodes 1-4, cmd 0x01).
 3. RobStride zero, direction and gearing: [docs/robstride_setup.md](docs/robstride_setup.md). Fill in the xacro.
-4. ODrive motor calibration (separate step, motors attached): set `torque_constant = 8.27 / Kv` and run
-   `FULL_CALIBRATION_SEQUENCE` per ODrive. Then check `direction` per wheel with the robot on blocks.
+4. ODrive config + calibration over CAN, one node at a time, wheels lifted: [docs/odrive_setup.md](docs/odrive_setup.md).
+   Then check `direction` per wheel with the robot on blocks.
 5. Motors disabled, feedback only: `ros2 launch karr_bringup robot.launch.py activate:=false`.
    `ros2 topic echo /joint_states`, rviz: wheels and steering follow hand movement.
 6. Robot on blocks, e-stop in hand: `ros2 launch karr_bringup robot.launch.py`, then teleop at low speed.
-7. Lower the ODrive `watchdog_timeout` from 2.0 s to about 0.2 s once this runs reliably.
+7. Steering trim on the ground: `ros2 run karr_control steering_trim.py` while driving straight (see karr_control).
 
 ## Testing without the robot
 
@@ -84,5 +86,9 @@ Protocol encoding is unit tested (`colcon test --packages-select karr_hardware`)
 
 | Tool | What |
 |---|---|
-| `tools/robstride_tool.py` | RobStride info, watch, read/write params, steering centring (`center`), zero, save, jog (see docs/robstride_setup.md) |
+| `tools/robstride_tool.py` | RobStride info, watch, read/write params, steering centring (`center`), zero, save, jog (`--back --log`), end-stop search (`findstop`) (see docs/robstride_setup.md) |
+| `tools/robstride_sweep.py` | Steering kp × kd sweep (ramp out and back, scores lag / roughness / holding error) |
+| `tools/odrive_tool.py` | ODrive status, dump, apply config, calibrate, spin test over CAN (see docs/odrive_setup.md) |
+| `tools/odrive_sweep.py` | Wheel velocity-loop gain sweep |
+| `tools/plot_sweep.py`, `tools/plot_steer_sweep.py` | Plots for the two sweeps ([docs/tuning](docs/tuning/README.md)) |
 | `tools/fake_can_devices.py` | Fake ODrives + RobStrides for testing on a vcan |
